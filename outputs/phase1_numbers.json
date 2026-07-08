@@ -1,0 +1,185 @@
+{
+  "1.1_reconcile": {
+    "HighChol_F1_temp0.2_benchmark": 0.667,
+    "HighChol_F1_temp0_stability": 0.7273,
+    "CholCheck_F1_temp0_stability": 0.7594,
+    "MentHlth_r_temp0.2_benchmark": 0.28,
+    "MentHlth_r_temp0_stability": 0.2606,
+    "PhysHlth_r_temp0.2_benchmark": 0.181,
+    "PhysHlth_r_temp0_stability": 0.2352,
+    "NOTE": "0.73 at temp0 IS HighChol (CholCheck temp0=0.759); 0.67 is HighChol at temp0.2. Real temperature difference, not transcription."
+  },
+  "1.2_corr": {
+    "Llama3_MentHlth": {
+      "r": 0.0,
+      "p": 1.0,
+      "ci": [
+        null,
+        null
+      ],
+      "n": 75,
+      "note": "extracted column constant (degenerate); r undefined"
+    },
+    "Llama3_PhysHlth": {
+      "r": 0.0,
+      "p": 1.0,
+      "ci": [
+        null,
+        null
+      ],
+      "n": 75,
+      "note": "extracted column constant (degenerate); r undefined"
+    },
+    "Llama3_Education": {
+      "r": -0.152,
+      "p": 0.1931,
+      "ci": [
+        -0.28,
+        0.034
+      ],
+      "n": 75
+    },
+    "Llama3_Income": {
+      "r": 0.141,
+      "p": 0.2283,
+      "ci": [
+        -0.081,
+        0.372
+      ],
+      "n": 75
+    },
+    "GPT-4o_MentHlth": {
+      "r": 0.28,
+      "p": 0.015,
+      "ci": [
+        0.001,
+        0.534
+      ],
+      "n": 75
+    },
+    "GPT-4o_PhysHlth": {
+      "r": 0.181,
+      "p": 0.1197,
+      "ci": [
+        0.048,
+        0.414
+      ],
+      "n": 75
+    },
+    "GPT-4o_Education": {
+      "r": 0.053,
+      "p": 0.6515,
+      "ci": [
+        -0.19,
+        0.298
+      ],
+      "n": 75
+    },
+    "GPT-4o_Income": {
+      "r": 0.028,
+      "p": 0.81,
+      "ci": [
+        -0.189,
+        0.246
+      ],
+      "n": 75
+    }
+  },
+  "1.3_winrate": {
+    "Llama3": {
+      "closer": 38,
+      "n": 75,
+      "pct": 50.7,
+      "binom_p": 1.0
+    },
+    "GPT-4o": {
+      "closer": 52,
+      "n": 75,
+      "pct": 69.3,
+      "binom_p": 0.0011
+    }
+  },
+  "1.4_keyword_baseline": {
+    "HighChol": {
+      "precision": 1.0,
+      "recall": 0.077,
+      "f1": 0.143,
+      "n_pos_gt": 13,
+      "n_pred_pos": 1
+    },
+    "CholCheck": {
+      "precision": 1.0,
+      "recall": 0.089,
+      "f1": 0.163,
+      "n_pos_gt": 45,
+      "n_pred_pos": 4
+    },
+    "Stroke": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "n_pos_gt": 2,
+      "n_pred_pos": 0
+    },
+    "HeartDiseaseorAttack": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "n_pos_gt": 1,
+      "n_pred_pos": 0
+    },
+    "AnyHealthcare": {
+      "precision": 1.0,
+      "recall": 0.044,
+      "f1": 0.085,
+      "n_pos_gt": 45,
+      "n_pred_pos": 2
+    },
+    "NoDocbcCost": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "n_pos_gt": 16,
+      "n_pred_pos": 0
+    },
+    "DiffWalk": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "n_pos_gt": 3,
+      "n_pred_pos": 0
+    }
+  },
+  "1.5_coverage": {
+    "Income": {
+      "n_freetext_mentions": 2,
+      "n_total": 75,
+      "pct": 2.7
+    },
+    "Education": {
+      "n_freetext_mentions": 2,
+      "n_total": 75,
+      "pct": 2.7
+    },
+    "Stroke": {
+      "n_freetext_mentions": 0,
+      "n_total": 75,
+      "pct": 0.0
+    },
+    "HeartDiseaseorAttack": {
+      "n_freetext_mentions": 2,
+      "n_total": 75,
+      "pct": 2.7
+    },
+    "NoDocbcCost": {
+      "n_freetext_mentions": 2,
+      "n_total": 75,
+      "pct": 2.7
+    },
+    "DiffWalk": {
+      "n_freetext_mentions": 25,
+      "n_total": 75,
+      "pct": 33.3
+    }
+  }
+}

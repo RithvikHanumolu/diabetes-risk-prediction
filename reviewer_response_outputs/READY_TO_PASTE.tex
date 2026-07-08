@@ -1,0 +1,114 @@
+% =====================================================================
+% READY-TO-PASTE LaTeX BLOCKS — verified against saved repo outputs
+% Source of numbers: verify_paper_numbers.py (seed 42, n=2000 paired bootstrap,
+% 10,000-iter permutation). Live manuscript: main.tex in
+% ~/Downloads/new files June 17/diabetes_pilot_preprint_overleaf.zip
+% =====================================================================
+
+
+% ---------------------------------------------------------------------
+% [1] TABLE 7 — BRFSS holdout (replace lines 743-749). Only the median CI changes.
+% ---------------------------------------------------------------------
+Tier-1 only (Baseline) & 0.7188 & [0.7128, 0.7248] \\
+Tier-1 + median Tier-2 (constant vector) & 0.7692 & [0.7641, 0.7745] \\
+Tier-1 + all 11 Tier-2 (Oracle) & 0.7919 & [0.7870, 0.7968] \\
+\midrule
+$\Delta$AUC (median $-$ baseline) & $+0.0504$ & \\
+$\Delta$AUC (oracle $-$ median) & $+0.0227$ & \\
+$\Delta$AUC (oracle $-$ baseline, combined) & $+0.0731$ & \\
+
+
+% ---------------------------------------------------------------------
+% [2] TABLE 8 — Survey four-arm (replace lines 597-600).
+% Canonical PAIRED bootstrap CIs (directly comparable across arms).
+% ---------------------------------------------------------------------
+Baseline (Tier-1)                 & 0.524 & [0.253, 0.871] & 0.264 & [0.027, 0.680] \\
+Median-imputed (constant Tier-2)  & 0.696 & [0.341, 0.958] & ---   & --- \\
+Personalized (extracted Tier-2)   & 0.801 & [0.561, 0.959] & 0.250 & [0.048, 0.653] \\
+Oracle (ground-truth Tier-2)      & 0.781 & [0.590, 0.944] & 0.189 & [0.047, 0.520] \\
+% Also update any inline mentions: Personalized CI [0.580,0.956] -> [0.561,0.959];
+% Oracle CI [0.594,0.945] -> [0.590,0.944]; Median CI [0.342,0.962] -> [0.341,0.958]
+% (e.g. Fig. 12 caption and Section 6.2 prose).
+
+
+% ---------------------------------------------------------------------
+% [3] PERMUTATION TESTS — pick ONE option.
+%     The two tests in the paper currently use DIFFERENT methods, and the
+%     p=0.278 result is mislabeled "label-permutation" (it is a model-swap /
+%     exchangeability permutation; the label-perm value would be 0.390).
+% ---------------------------------------------------------------------
+
+% ----- OPTION A (RECOMMENDED): exchangeability permutation for BOTH -----
+% Internally consistent; both non-significant, matching the underpowered thesis.
+% Section 6.2 (replace the "p = 0.278" sentence, line ~559):
+The personalized$-$over$-$median gap---the quantity that measures patient-specific
+extraction value---is $+0.106$ AUC, but is not statistically distinguishable from zero at
+this sample size (paired exchangeability permutation, 10{,}000 permutations, two-tailed
+$p = 0.278$).
+
+% Appendix F (replace the personalized$-$baseline paragraph, lines ~791-792):
+A paired exchangeability permutation test on the personalized$-$baseline AUC gap (10{,}000
+permutations) gives observed $\Delta$AUC $= 0.277$, null SD $0.183$, two-tailed $p = 0.183$;
+the corresponding personalized$-$median gap gives $\Delta$AUC $= 0.106$, null SD $0.083$,
+$p = 0.278$. Both comparisons are non-significant at this sample size, consistent with the
+powered ablation (Table~6), which indicates the true per-feature effect is small
+($\Delta$AUC $< 0.01$).
+
+% NOTE for Option A: Section 6.4's bullet "A borderline permutation test (p=0.041)"
+% must be removed/rewritten, since under the consistent method the baseline gap is p=0.183.
+
+% ----- OPTION B (MINIMAL CHANGE): keep both numbers, fix only the mislabel -----
+% Keeps p=0.041 (label-perm, baseline gap) and p=0.278 (exchangeability, median gap).
+% Abstract (line ~75) and Section 6.2 (line ~559): change "permutation" /
+% "label-permutation test" -> "exchangeability permutation test" for the p=0.278 result.
+% Then add ONE clarifying sentence in Appendix F:
+The two permutation analyses use different and appropriate nulls: the personalized$-$baseline
+gap is assessed by label permutation (shuffling outcomes; $p = 0.041$, null SD $0.137$),
+which tests the joint null that neither model discriminates, whereas the
+personalized$-$median gap is assessed by a paired exchangeability permutation (swapping each
+participant's two model outputs; $p = 0.278$, null SD $0.083$), the standard paired
+model-comparison null. Under a single common method both gaps are non-significant
+(exchangeability: $p = 0.183$ and $0.278$; label permutation: $p = 0.041$ and $0.390$).
+
+
+% ---------------------------------------------------------------------
+% [4] TABLE 12 footnote (replace lines ~872-874). Resolves the \tv{} note.
+% ---------------------------------------------------------------------
+{\footnotesize\raggedright BRFSS-holdout rows use the per-arm Youden's $J$ threshold---the
+same convention as the survey rows---rather than the per-feature ablation of Tables 6--7;
+survey rows below the double rule extend Table 9 with the median-imputed condition. All
+seven rows use Youden's $J$ computed per arm (not a fixed 0.5 threshold).\par}
+
+
+% ---------------------------------------------------------------------
+% [5] BIBLIOGRAPHY — four resolved [TO VERIFY] entries
+% ---------------------------------------------------------------------
+
+% Xie et al. (2019) -- manuscript number E130, DOI 10.5888/pcd16.190109
+\bibitem{xie2019}
+Xie, Z., Nikolayeva, O., Luo, J., \& Li, D. (2019).
+Building Risk Prediction Models for Type 2 Diabetes Using Machine Learning Techniques.
+\emph{Preventing Chronic Disease}, 16, E130. \url{https://doi.org/10.5888/pcd16.190109}
+
+% Tennessee BRFSS study (2025) -- full authors + journal + year
+\bibitem{tennessee2025}
+Muhammad, M.~A., Sani, J., \& Ahmed, M.~M. (2025).
+Exploring Explainable Machine Learning for Predicting and Interpreting Self-Reported
+Diabetes among Tennessee Adults: Insights from the 2023 Behavioral Risk Factor Surveillance
+System (BRFSS). \emph{Journal of Primary Care \& Community Health}, 16, 21501319251400546.
+\url{https://doi.org/10.1177/21501319251400546} (PMC12669510)
+% NOTE: the paper currently dates this "(2024)"; the published year is 2025. Update in-text cites.
+
+% BRFSS 2015 derived release -- Kaggle, Alex Teboul
+\bibitem{teboul_brfss2015}
+Teboul, A. (2021). \emph{Diabetes Health Indicators Dataset} (BRFSS 2015), file
+\texttt{diabetes\_012\_health\_indicators\_BRFSS2015.csv} (253{,}680 rows). Kaggle.
+\url{https://www.kaggle.com/datasets/alexteboul/diabetes-health-indicators-dataset}
+
+% Llama 3 variant served via Ollama
+% In Section 5.3 / Appendix B, specify the variant. The config uses the bare "llama3" tag,
+% which on Ollama resolves to llama3:8b-instruct (8.03B params, Q4_0, ~4.7 GB).
+Extraction used Meta's Llama~3 served locally via Ollama using the default \texttt{llama3}
+tag, which resolves to the 8B instruction-tuned variant (\texttt{llama3:8b-instruct},
+8.03B parameters, Q4\_0 quantization).
+% CONFIRM you did not manually pull the 70B; the bare "llama3" tag is the 8B by default.

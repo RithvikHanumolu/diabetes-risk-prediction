@@ -1,0 +1,37 @@
+{
+  "seed": 42,
+  "n_perm": 10000,
+  "NOTE": "Two comparisons in the paper currently use DIFFERENT permutation methods. Use one method for both.",
+  "pers_vs_baseline": {
+    "label_permutation": {
+      "delta": 0.2771,
+      "null_sd": 0.1365,
+      "p": 0.0407,
+      "matches_saved": "power_analysis_results.csv (0.0407)"
+    },
+    "swap_permutation": {
+      "delta": 0.2771,
+      "null_sd": 0.1825,
+      "p": 0.1826
+    }
+  },
+  "pers_vs_median": {
+    "label_permutation": {
+      "delta": 0.1057,
+      "null_sd": 0.1247,
+      "p": 0.3901
+    },
+    "swap_permutation": {
+      "delta": 0.1057,
+      "null_sd": 0.0831,
+      "p": 0.2781,
+      "matches_saved": "median_arm_permutation.json (0.2781)"
+    }
+  },
+  "current_paper_state": {
+    "pers_vs_baseline": "p=0.041 (label-perm)",
+    "pers_vs_median": "p=0.278 (swap-perm)",
+    "issue": "mixed methods"
+  },
+  "recommendation": "Adopt swap/exchangeability permutation for BOTH (the standard paired model-comparison test): baseline p=0.183, median p=0.278 -> both non-significant, internally consistent with the paper underpowered thesis."
+}

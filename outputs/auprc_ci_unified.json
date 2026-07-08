@@ -1,0 +1,43 @@
+{
+  "protocol": {
+    "method": "paired nonparametric bootstrap (shared resample indices across arms)",
+    "seed": 42,
+    "n_resamples": 2000,
+    "ci": "2.5/97.5 percentile",
+    "resampling": "simple (non-stratified); resamples with <2 classes discarded",
+    "source_probs": "reviewer_response_outputs/per_participant_probabilities_ALL75.csv",
+    "note": "single unified protocol for ALL AUPRC CIs (matches the AUC-CI protocol in verify_paper_numbers.py / benchmark_two_model.py)"
+  },
+  "arms": {
+    "Baseline": {
+      "AUPRC": 0.264,
+      "CI_lo": 0.027,
+      "CI_hi": 0.68,
+      "valid_resamples": 1987
+    },
+    "Median-imputed": {
+      "AUPRC": 0.326,
+      "CI_lo": 0.03,
+      "CI_hi": 0.738,
+      "valid_resamples": 1987
+    },
+    "Personalized-Llama3": {
+      "AUPRC": 0.25,
+      "CI_lo": 0.056,
+      "CI_hi": 0.673,
+      "valid_resamples": 1987
+    },
+    "Personalized-GPT4o": {
+      "AUPRC": 0.389,
+      "CI_lo": 0.068,
+      "CI_hi": 0.781,
+      "valid_resamples": 1987
+    },
+    "Oracle": {
+      "AUPRC": 0.189,
+      "CI_lo": 0.057,
+      "CI_hi": 0.53,
+      "valid_resamples": 1987
+    }
+  }
+}

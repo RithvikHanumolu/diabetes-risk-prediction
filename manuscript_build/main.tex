@@ -1,0 +1,1486 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1.25in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{parskip}
+\usepackage{ragged2e}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{tvcol}{RGB}{200,110,20}
+\newcommand{\tv}[1]{}% markers resolved in final pass; see %TODO-HUMAN comments
+\newcommand{\nd}[1]{}% markers resolved in final pass
+
+\newcommand{\figblock}[3]{%
+  \begin{center}\includegraphics[width=#2]{#1}\end{center}%
+  \par\vspace{2pt}{\small #3}\par\vspace{8pt}}
+
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+\pagestyle{plain}
+\setlength{\tabcolsep}{4.5pt}
+
+\begin{document}
+
+% ===================== TITLE =====================
+\begin{center}
+{\LARGE\bfseries LLM Extraction of Clinical Features\\
+from Free Text:\\[0.35em]
+A Paired-Ground-Truth Feasibility Pilot\\
+for Diabetes Risk Screening}\\[1.2em]
+{\large Rithvik Hanumolu, Jinghang Tan, and Viktor Gruev}
+\end{center}
+
+% ===================== ABSTRACT =====================
+\begin{center}\textbf{Abstract}\end{center}
+{\small
+\textbf{Background.} Early diabetes screening relies on a few basic intake features and omits clinical
+history that normally requires a full structured interview. Structured interviews do not scale, and
+the most informative variables are precisely the ones that are expensive to collect at first contact.
+
+\textbf{Objective.} We prototype a SHAP-guided (SHapley Additive exPlanations), simulated
+single-pass extraction pipeline---SHAP attributions select follow-up topics, a large language model
+(LLM) asks questions, and an LLM extracts survey-encoded feature values from the free-text
+answers---and evaluate it primarily through a per-feature extraction benchmark validated against the
+same participants' structured self-report.
+
+\textbf{Methods.} Models were trained on the CDC Behavioral Risk Factor Surveillance System (BRFSS)
+2015 dataset ($N = 202{,}944$ training rows) and evaluated on a prospective, anonymously administered
+online cohort recruited via Prolific ($N = 75$; 5 diabetes-positive)
+that supplied both structured answers and free text. Two extractors were benchmarked under an
+identical prompt and parser---Llama-3-8B (\texttt{llama3:8b-instruct}) and GPT-4o---across four
+evaluation conditions (Baseline, Median-imputed control, Personalized, Oracle), with a powered BRFSS
+holdout ablation ($N = 50{,}736$).
+
+\textbf{Results.} On the per-feature extraction benchmark---the paper's primary contribution, well
+powered for common features (58--75 cases) though untestable for rare conditions (1--3 positives:
+stroke, heart disease, difficulty walking)---free-text extraction was usable for commonly verbalized
+binary conditions (high cholesterol: $F_1 = 0.33$ for Llama-3 rising to $0.67$ for GPT-4o) but, for
+Llama-3, degenerate for numeric symptom counts ($r \approx 0$) and rarely volunteered conditions
+(recall $=0$); its extracted vectors were no closer to ground truth than the population median
+(38/75; binomial $p = 1.0$, chance). GPT-4o was closer than the median for 52/75 participants
+($p = 0.001$) and doubled high-cholesterol $F_1$. Critically, a \textbf{profile-only baseline} (Tier-2,
+the extended clinical-history features, predicted from the intake profile with \emph{no} free text) shows the apparent numeric-count
+``recovery'' is profile inference, not reading: GPT-4o's mental-health $r$ (0.28) barely exceeds
+profile-only (0.25) and its physical-health $r$ (0.18) is \emph{beaten} by it (0.44). Genuine free-text
+reading is confined to two verbalized binary conditions (high cholesterol and cholesterol-check) that
+clear both a keyword baseline ($F_1 \leq 0.16$) and the profile-only control while genuinely
+discriminating; the apparent AnyHealthcare gain is a majority-class default artifact, not reading.
+The median-imputation control found no statistically detectable patient-specific gain for Llama-3
+(Personalized vs.\ Median $p = 0.278$; GPT-4o $p = 0.073$). On the powered BRFSS holdout the
+extended-history features collectively carry real but modest signal (area under the ROC curve, AUC:
+$0.719 \to 0.792$; $\Delta$AUC $=+0.073$). Comparing \emph{matched} contrasts, the survey uniformly inflates every gain by
+$\approx3.5\times$ relative to the powered estimate (oracle-over-median $+0.085$ vs.\ $+0.023$, $3.7\times$;
+any-vector-over-baseline $+0.172$ vs.\ $+0.050$, $3.4\times$; combined $+0.257$ vs.\ $+0.073$, $3.5\times$)---
+the signature of a broken baseline at five positive cases. The survey-side personalized swings
+($+0.106$ over median, $+0.277$ over baseline) are correspondingly inflated, underpowered upper bounds,
+not measured effects.
+
+\textbf{Conclusions.} The paired-ground-truth, two-model extraction benchmark is the usable
+contribution: free-text extraction is reliable only for verbalization-friendly features, the
+remaining failures concentrate in rare events and non-verbalized socioeconomic variables that
+participants seldom state in free text (income, education, and the cost barrier appear in $<3\%$ of
+answers), and the negative is largely model-limited rather than fundamental. We distil the benchmark
+into a design-routing table specifying which Tier-2 features to elicit from free text versus collect
+with structured inputs. An adequately powered prospective study
+($N \geq 300$, $\geq 30$ positives) with a live interface, recalibration, structured collection of
+numeric/socioeconomic items, and a hosted-vs-local LLM comparison is the warranted next step.
+
+\vspace{0.6em}
+\textbf{Keywords:} large language models; clinical information extraction; explainable machine
+learning; SHAP; diabetes risk screening; feasibility study; patient-reported outcomes.
+}
+
+% ===================== 1 INTRODUCTION =====================
+\section{Introduction}
+
+\subsection{Background and motivation}
+Type 2 diabetes and prediabetes are common and substantially underdiagnosed at the early, actionable
+stages where intervention is most effective. Population screening instruments are designed to be
+cheap and fast, and consequently rely on a small set of features a person can supply with little
+effort: blood-pressure history, body-mass index, smoking status, physical activity, and self-rated
+general health. These features carry real signal, but they omit clinical history---cholesterol,
+cardiovascular events, functional limitations, and socioeconomic context---that improves risk
+estimation and is normally obtained only through a structured clinical interview. Structured
+interviews do not scale, are not patient-specific, and ask every patient the same battery of
+questions regardless of individual risk.
+
+\subsection{The feature-elicitation problem}
+A recurring observation in applied clinical machine learning is that the binding constraint on
+performance is often not model architecture but feature availability: the most informative variables
+are precisely the ones that are expensive to collect at first contact. This motivates a targeted
+strategy---rather than asking everyone everything, ask each person the few questions whose answers
+would most change their estimated risk, and do so conversationally so that sensitive or reflective
+items (income, mental health, prior diagnoses) are easier to surface.
+
+\subsection{Approach}
+We prototype a single-pass pipeline with three components. First, SHAP (SHapley Additive exPlanations)
+attributions on a baseline risk model identify, per individual, which features most drive the
+current estimate and thereby which additional clinical topics are worth probing (Lundberg and Lee,
+2017; Lundberg et al., 2020). Second, a large language model (LLM) generates targeted follow-up
+questions in natural language. Third, an LLM extracts structured, survey-encoded feature values from the free-text
+answers, returning a machine-readable vector that an augmented model can consume. The loop is
+explainable by construction: each question traces back to a specific attribution.
+
+\subsection{Contribution and honest scope}
+The scarce asset in this study is a prospectively collected cohort
+that supplies paired structured and free-text responses from the same participants, which makes it
+possible to validate LLM extraction directly against participant-reported ground truth rather than
+against clinician-annotated notes (Agrawal et al., 2022). We frame the contribution in order of
+evidential strength:
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt,topsep=2pt]
+\item A \textbf{per-feature extraction benchmark} validated against paired ground truth---including
+the negative results, which are the most informative part: the extractor works for some feature
+types and fails for others in a patterned, design-relevant way (Section 6.1). We distil this into a
+\textbf{design-routing table} (Table~\ref{tab:routing}) specifying which extended-history (Tier-2;
+Section 3.1) features to elicit from free text versus collect with structured inputs---the clearest
+single artifact of the contribution.
+\item A \textbf{working single-pass pipeline} (SHAP $\to$ question generation $\to$ extraction) that
+runs end to end without a clinician in the loop.
+\item A \textbf{prospective paired dataset} (structured $+$ free text), anonymously collected with
+documented consent (Section 4.4).
+\item A \textbf{powered feature-ablation on BRFSS} establishing the true marginal value of the
+extended-history features (Section 6.3), which in turn calibrates how to read the underpowered survey
+case study (Section 6.4).
+\end{enumerate}
+We deliberately do not claim that extracted features outperform ground-truth features, nor that the
+pipeline produces a clinically meaningful improvement in discrimination. As Sections 6.3--6.4 show,
+the data cannot support either claim: the powered ablation shows small marginal effects, and on the
+survey the AUPRC ordering reverses the AUC-ROC ordering---the signature of sampling noise at five
+positive cases.
+
+\subsection{Roadmap}
+Section 2 situates the work. Section 3 formalizes the pipeline and evaluation conditions. Section 4
+describes the data, recruitment, and ethics. Section 5 details methods. Section 6 reports the
+extraction benchmark (primary), a patient-specific-information analysis (a median-imputation control
+and a constant-output diagnostic), the powered BRFSS ablation, the underpowered survey case study,
+and calibration. Sections 7--9 discuss implications, limitations, and conclusions.
+
+% ===================== 2 RELATED WORK =====================
+\section{Related Work}
+
+\textbf{Machine-learning models for diabetes risk on BRFSS.} Several studies train classifiers on
+Behavioral Risk Factor Surveillance System (BRFSS) health-indicator data and report
+moderate-to-strong discrimination using basic features. Xie et
+al.\ (2019) build type-2 diabetes models on 2014 BRFSS with a range of algorithms; subsequent
+explainable-ML work on 2023 BRFSS reports an area under the receiver-operating-characteristic curve
+(AUC-ROC) of $\approx 0.80$ with an area under the precision--recall curve (AUPRC) of $\approx 0.45$ on the
+imbalanced full data and identifies high blood pressure, high cholesterol, and BMI among the leading
+predictors (Muhammad et al., 2025). This literature is relevant context for two reasons. First,
+it implies that a Tier-1 model should ordinarily discriminate well above chance; the near-chance
+baseline we observe on our small cohort (Section 6.4) therefore reflects cohort composition rather
+than a deficiency of the feature set---a reading we confirm directly on the BRFSS holdout
+(Section 6.3). Second, a realistic full-data AUPRC of $\approx 0.45$ contextualizes the much lower
+AUPRC values obtainable on a 75-person, 6.7\%-prevalence cohort.
+
+\textbf{Explainability and SHAP.} SHAP provides locally accurate, additive feature attributions with
+a game-theoretic basis (Lundberg and Lee, 2017), with an efficient exact variant for tree ensembles
+(Lundberg et al., 2020); it has been applied to interpret clinical risk models, including BRFSS
+diabetes models (Muhammad et al., 2025). Prior clinical applications use SHAP chiefly for post
+hoc interpretation of a fixed model. We instead use attributions prospectively---to decide which
+questions to ask.
+
+\textbf{LLMs for clinical information extraction.} Agrawal et al.\ (2022) show that general-purpose
+LLMs perform well at zero- and few-shot extraction of structured variables from clinical text. More
+recent work extends LLM clinical extraction to frontier and open-source models: Guevara et al.\ (2024)
+use large language models to identify social determinants of health from electronic health records
+(and additionally study LLM-generated synthetic clinical text). Crucially for our setting, off-the-shelf
+open-source models extract structured fields from free text without fine-tuning---Le Guellec et al.\
+(2024) from radiology reports using an open-source LLM (Vicuna-13B, a LLaMA-family model), and Gu et
+al.\ (2025) benchmarking eight open-source LLMs for electronic-health-record extraction. Prior work thus
+establishes that off-the-shelf open-source LLMs can recover clinical features from free text; we extend
+this in two ways. The first is the validation target: such work is typically evaluated against expert
+annotations of clinician-authored notes, whereas we evaluate against the same participant's own
+structured self-report, collected alongside their free text---the appropriate ground truth for a
+patient-facing screening tool. The second is a paired-ground-truth two-model comparison (Llama-3-8B vs.\
+a GPT-4-class model) that separates model capability from intrinsic feature extractability, across a
+\emph{local} and a \emph{hosted} model.
+
+\textbf{Adaptive and personalized questionnaires.} Computerized adaptive testing selects items
+dynamically to maximize information per question, as in the PROMIS patient-reported-outcome
+instruments (Cella et al., 2010). Our SHAP-guided selection is a heuristic, model-explanation-driven
+analogue for risk screening rather than an item-response-theory procedure.
+%TODO-CITATION: Recent (2022-2025) work on LLM-driven adaptive or conversational health interviews / questionnaires.
+
+\textbf{Evaluating classifiers under class imbalance.} Under heavy class imbalance, precision--recall
+analysis is more informative than ROC analysis, because ROC curves can present an over-optimistic
+view of performance when negatives vastly outnumber positives (Saito and Rehmsmeier, 2015). We
+therefore report AUPRC alongside AUC-ROC and treat their disagreement (Section 6.4) as diagnostic.
+
+% ===================== 3 FRAMEWORK =====================
+\section{Methodological Framework}
+This section fixes notation and defines the evaluation conditions. We make no optimality
+claims; the framework is descriptive and exists to make the experiments unambiguous. Figure~\ref{fig:pipeline}
+summarizes the pipeline.
+
+%TODO-HUMAN: redraw Fig.~\ref{fig:pipeline} embedded title (static PNG asset): change the baked-in heading
+%  "Closed-loop / SHAP-Driven Personalized Questionnaire Pipeline" to "Simulated single-pass
+%  pipeline", and ensure the dataset-size label reads the 80%% training split (202,944), not the
+%  253,680 total. The LaTeX caption below already states the corrected framing.
+\figblock{fig01.png}{\linewidth}{\refstepcounter{figure}\label{fig:pipeline}\textbf{Figure~\thefigure:} The simulated single-pass pipeline. SHAP
+attributions on the baseline model rank Tier-1 drivers; an LLM generates five follow-up questions
+emphasizing the top drivers (a heuristic, not a fixed driver$\to$question map, and not validated
+against alternative question-selection strategies; Sections 3.3, 8); an LLM extracts survey-encoded Tier-2 values from the
+free-text answers. Participants answered pre-generated questions in a single pass; no live
+ask$\to$answer$\to$re-rank loop was run. Models are trained on the BRFSS 2015 80\% split
+($N = 202{,}944$).}
+
+\subsection{Feature partition}
+Each participant is described by a feature vector partitioned into two tiers,
+\begin{equation}
+X = \big(X^{(1)}, X^{(2)}\big),\qquad X^{(1)} \in \mathbb{R}^{10},\; X^{(2)} \in \mathbb{R}^{11},
+\end{equation}
+where $X^{(1)}$ (Tier 1) collects features available from a brief intake form and $X^{(2)}$ (Tier 2)
+collects extended clinical history normally obtained by interview. Tier membership is given in
+Tables~\ref{tab:tier1}--\ref{tab:tier2}.
+
+\subsection{Models}
+Two random-forest classifiers (Breiman, 2001) are trained on BRFSS:
+\begin{equation}
+f_B : \mathbb{R}^{10} \to [0,1]\ \text{(baseline, Tier-1 only)},\qquad
+f_A : \mathbb{R}^{21} \to [0,1]\ \text{(augmented, Tier-1 + Tier-2)}.
+\end{equation}
+Both output a probability of the positive class (prediabetes or diabetes).
+
+\subsection{SHAP-guided question selection}
+For a participant with Tier-1 vector $x^{(1)}$, the baseline prediction decomposes additively into
+SHAP attributions,
+\begin{equation}
+f_B\big(x^{(1)}\big) = \phi_0 + \sum_{i=1}^{10} \phi_i\big(x^{(1)}\big),
+\end{equation}
+where $\phi_0$ is the base value and $\phi_i$ the contribution of feature $i$. Features are ranked by
+$|\phi_i|$, and the top drivers are mapped to a set of Tier-2 topics to probe (e.g., a dominant BMI
+contribution maps to metabolic follow-ups such as cholesterol).
+
+For reproducibility we document the selection rule exactly as implemented: the ranked Tier-1 SHAP
+drivers for each participant are passed as context to the LLM, which generates exactly five follow-up
+questions instructed to emphasize the highest-impact features. This is a heuristic,
+explanation-conditioned generation step, not a fixed lookup table from drivers to Tier-2 topics, and
+it was not validated against alternative question-selection strategies (Section 8).
+
+\subsection{Extraction map}
+An extraction function $g : (t, c) \mapsto \hat{X}^{(2)} \in \mathbb{R}^{11}$ maps a participant's
+free-text answers $t$ and context $c$ (their Tier-1 profile, baseline risk, top SHAP drivers, and a
+survey-encoding guide) to an estimated Tier-2 vector $\hat{X}^{(2)}$. Here $g$ is implemented by an
+LLM constrained to emit a JSON object of survey-encoded integers (full prompt in Appendix C).
+
+\subsection{Four evaluation conditions}
+All conditions are evaluated on the same 75 participants:
+
+\begin{center}
+\begin{tabular}{@{}l l l@{}}
+\toprule
+Condition & Prediction & Tier-2 input \\
+\midrule
+Baseline        & $\hat{p}_B = f_B(x^{(1)})$              & none \\
+Median-imputed  & $\hat{p}_M = f_A(x^{(1)}, \tilde{x}^{(2)})$ & constant training median $\tilde{x}^{(2)}$ \\
+Personalized    & $\hat{p}_P = f_A(x^{(1)}, \hat{x}^{(2)})$   & LLM-extracted $\hat{x}^{(2)} = g(t,c)$ \\
+Oracle          & $\hat{p}_O = f_A(x^{(1)}, x^{(2)})$         & ground-truth $x^{(2)}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Because the personalized and oracle conditions use the same trained model $f_A$ and differ only in
+whether the Tier-2 input is extracted or ground-truth, any difference between them isolates
+extraction quality from model architecture. The \emph{median-imputed} condition supplies every
+participant the same constant Tier-2 vector (the training-set median), isolating the value of any
+Tier-2 input (median over baseline) from the value of a patient-specific one (personalized over
+median); it is the control for the patient-specific-information question of Section 6.2. Extraction
+quality is also assessed directly, feature by feature (Section 6.1).
+
+% ===================== 4 DATA =====================
+\section{Data}
+
+\subsection{Training data: BRFSS 2015}
+The Behavioral Risk Factor Surveillance System 2015 is a large U.S.\ health survey released by the
+Centers for Disease Control and Prevention (CDC, 2015), comprising 253,680 respondents with 21 clinical and behavioral features and a
+diabetes-status variable; we use the widely circulated CDC-derived release
+(\texttt{diabetes\_012\_health\_indicators\allowbreak\_BRFSS2015.csv}, 253{,}680 rows), which we
+binarize ourselves from its three-class label. The target
+\texttt{Diabetes\_012} $\in \{0,1,2\}$ (none / prediabetes / diabetes) was binarized to $\{0\}$
+versus $\{1\}$ (prediabetes or diabetes). The class distribution is 84.2\% negative / 15.8\%
+positive. A stratified 80/20 split (random seed 42) yielded a 202,944-row training set. The 20\%
+holdout was not used for the survey evaluation; it is the basis for the powered feature analysis in
+Section 6.3.
+
+\subsection{Test data: prospective survey}
+Responses were collected from $N = 75$ participants through a custom web application (Streamlit)
+distributed via a study link on Prolific, an online research-participant recruitment platform.
+Inclusion criteria were age $\geq 18$ and English proficiency,
+with no country or disease-specific filters; the listing was described as general health research,
+and self-reported diabetes status was collected as the final item (Yes / No / Prefer not to say) to
+avoid priming. Five participants (6.7\%) self-reported a prior diabetes diagnosis and 70 (93.3\%) did
+not. Each participant supplied all 21 survey-encoded structured features (complete; 0 missing) and
+free-text answers to five follow-up questions (q1--q5). Free-text missingness by item was: q1 missing
+for 5/75, q2 for 23/75, q3 for 19/75, q4 for 16/75, q5 for 19/75.
+
+Table~\ref{tab:demographics} summarizes the cohort. It skews strongly young (69.3\% under 35; modal age band 18--24) and
+lean (mean BMI 23.4, SD 6.1; 65.3\% normal-weight), reflecting the Prolific user base and differing
+markedly from the BRFSS training population (training-set mean BMI 28.4); the sample was 60\%
+male. Importantly, the positive and negative subgroups do not differ significantly in BMI (22.3 vs.\
+23.5; Mann--Whitney $p = 0.87$) or age band (5.6 vs.\ 3.0; $p = 0.18$): the five positives span ages
+25--79, and two fall in the oldest quartile. What does separate the positive subgroup is a higher
+rate of high blood pressure (40\% vs.\ 17\%), high cholesterol (60\% vs.\ 14\%), and worse self-rated
+health (GenHlth 3.2 vs.\ 2.6). \textbf{A structured-field audit} (all 21 encoded fields;
+\texttt{outputs/data\_quality\_audit.json}) found physiologically implausible values in
+\textbf{5 of 75 participants (6.7\%)}, all in \emph{BMI} (recorded values 10, 10, 10, 11, 12); every
+other structured field, including the free-entry numeric items MentHlth and PhysHlth, fell within its
+coded range. A 6.7\% implausible-BMI rate is a systemic intake failure, not a single outlier: it shows
+the form did not range-validate numeric entry, so although the other numeric targets are at least
+in-range, the ground truth the extraction benchmark scores against cannot be assumed error-free
+(Section~8). A deployed instrument should enforce plausibility bounds at entry. With five positive cases,
+all inferential statistics on this cohort (Section 6.4) are severely underpowered.
+
+\begin{center}
+{\small\refstepcounter{table}\label{tab:demographics}\textbf{Table~\thetable:} Prospective cohort demographics ($N = 75$; 5 diabetes-positive). Age uses
+BRFSS bands ($1=18$--$24\dots 13=80+$). Subgroup markers are positive vs.\ negative.}
+
+\vspace{4pt}
+\begin{tabular}{@{}l p{0.60\linewidth}@{}}
+\toprule
+Characteristic & Value \\
+\midrule
+Sample & 75 (5 positive, 6.7\%) \\
+Sex & 45 male (60\%), 30 female (40\%) \\
+Age (modal / median band) & 18--24 / 25--29; 69.3\% under 35 \\
+BMI & mean 23.4 (SD 6.1), median 22.9, range 10.0--40.0 \\
+BMI categories & 65.3\% normal, 18.7\% overweight, 16.0\% obese \\
+Age / BMI difference (pos vs neg) & not significant ($p = 0.18$ / $p = 0.87$) \\
+Positive subgroup markers & HighBP 40\% vs 17\%; HighChol 60\% vs 14\%; GenHlth 3.2 vs 2.6 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Preprocessing and missing-data handling}
+Structured features used the BRFSS encodings directly. For extraction, when the LLM output failed
+JSON parsing (2/75 cases), training-set medians were substituted for that participant's Tier-2
+vector---not ground-truth values---preserving evaluation integrity. Parse success was 73/75 (97.3\%).
+
+\subsection{Ethics and consent}
+The study was conducted as an independent research project and was not reviewed by an Institutional
+Review Board (IRB) or equivalent ethics committee; we state this plainly rather than implying
+oversight that did not occur.
+%TODO-HUMAN: Obtain retrospective ethics exemption determination or confirm venue policy before submission.
+
+Participation was voluntary and consent was obtained through a consent screen presented before any
+health data was entered. The screen stated that the study evaluated how AI systems ask follow-up
+health questions, that it was anonymous, that it provided no medical advice or diagnosis, and that
+participation required being 18 or older; participants affirmed two checkboxes (``I confirm I am 18 or
+older'' and ``I agree to participate'') before starting and could close the browser at any time
+without submitting. Partial responses were not captured, since the data store appended a row only on
+final submission. Eligibility (age $\geq 18$) was additionally enforced by Prolific's participant
+prescreening.%TODO-HUMAN: confirm Prolific age screening was applied to this study and no participant under 18 was enrolled.
+
+Data were transmitted over HTTPS and written to a private, access-controlled Google Sheet via the
+Google Sheets API, authenticated by a service account whose credentials were stored server-side and
+never committed to source control. Each participant was assigned a random 128-bit universally unique
+identifier (UUID) at session start; this was the only persistent identifier. No name, email address, IP address, or Prolific
+worker ID was stored alongside the health data, and the free-text answers are self-reported health
+narratives containing no unique identifiers. The fields stored per participant were: UUID, diabetes
+label, UTC timestamp, the 21 structured BRFSS-encoded metrics, and up to five free-text answers.
+
+\begin{center}
+{\small\refstepcounter{table}\label{tab:tier1}\textbf{Table~\thetable:} Tier-1 (baseline) features.}
+
+\vspace{4pt}
+\begin{tabular}{@{}l l l@{}}
+\toprule
+Feature & Description & Type \\
+\midrule
+HighBP & High blood pressure (ever told) & Binary 0/1 \\
+BMI & Body-mass index & Continuous \\
+Smoker & Smoked $\geq 100$ cigarettes in lifetime & Binary 0/1 \\
+PhysActivity & Physical activity in past 30 days (non-occupational) & Binary 0/1 \\
+Fruits & Consumes fruit $\geq 1\times$/day & Binary 0/1 \\
+Veggies & Consumes vegetables $\geq 1\times$/day & Binary 0/1 \\
+HvyAlcoholConsump & Heavy drinker (M $>14$, F $>7$ drinks/wk) & Binary 0/1 \\
+GenHlth & Self-rated general health (1 excellent $\dots$ 5 poor) & Ordinal 1--5 \\
+Sex & Biological sex & Binary 0/1 \\
+Age & Age group ($1=18$--$24\dots 13=80+$) & Ordinal 1--13 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+{\small\refstepcounter{table}\label{tab:tier2}\textbf{Table~\thetable:} Tier-2 (extended clinical history) features, elicited by the personalized
+pipeline.}
+
+\vspace{4pt}
+\begin{tabular}{@{}l l l l@{}}
+\toprule
+Feature & Description & Type & Encoding \\
+\midrule
+HighChol & High cholesterol (ever told) & Binary 0/1 & \\
+CholCheck & Cholesterol check in past 5 years & Binary 0/1 & \\
+Stroke & Ever had a stroke & Binary 0/1 & \\
+HeartDiseaseorAttack & Coronary heart disease or heart attack & Binary 0/1 & \\
+AnyHealthcare & Has any health coverage & Binary 0/1 & \\
+NoDocbcCost & Could not see doctor due to cost (past year) & Binary 0/1 & \\
+MentHlth & Days mental health not good (past 30) & Integer & 0--30 \\
+PhysHlth & Days physical health not good (past 30) & Integer & 0--30 \\
+DiffWalk & Serious difficulty walking/climbing stairs & Binary 0/1 & \\
+Education & Highest education level & Ordinal & 1--6 \\
+Income & Annual household income & Ordinal & 1--8 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ===================== 5 METHODS =====================
+\section{Methods}
+
+\subsection{Baseline and augmented models}
+Both classifiers are random forests (scikit-learn; Pedregosa et al., 2011) with identical
+hyperparameters: \texttt{n\_estimators=200}, \texttt{class\_weight="balanced"},
+\texttt{random\_state=42}, \texttt{n\_jobs=-1}. The baseline $f_B$ is trained on Tier-1 features only;
+the augmented $f_A$ on Tier-1 $+$ Tier-2. Balanced class weighting addresses the 84/16 training
+imbalance. The single $f_A$ serves the oracle, personalized, and median-imputed roles (Section 3).
+
+\subsection{SHAP}
+Per-participant attributions were computed with SHAP's TreeExplainer (Lundberg et al., 2020) applied
+to the baseline model. Attributions drive question selection: the ranked Tier-1 SHAP drivers are passed as context to the LLM, which generates exactly five follow-up questions emphasizing the highest-impact features (Section 3.3). This is a heuristic mapping, not a fixed driver$\to$question lookup table, and was not validated against alternative question-selection strategies (Section 8).
+
+\subsection{LLM extraction}
+Extraction used Meta's Llama 3 (Grattafiori et al., 2024) served locally via Ollama (local server at
+\texttt{localhost:11434}) at temperature 0.2 (the bare \texttt{llama3} tag resolves to the 8B instruction-tuned variant, \texttt{llama3:8b-instruct}). The model received the participant's Tier-1 profile,
+baseline risk probability, top-5 SHAP drivers, the five free-text answers, and a survey-encoding
+guide, and was instructed to return a JSON object of survey-encoded integers for all 11 Tier-2
+features, inferring unstated features from context. Output was delimited by
+\texttt{JSON\_START}/\texttt{JSON\_END}; a primary regex extracted the delimited block, a secondary
+regex captured any bare JSON object, and on failure training-set medians substituted for that
+participant's features (2/75 cases). The exact prompt is reproduced verbatim in Appendix C.
+
+\subsection{Prediction metrics}
+For a confusion matrix with counts TP, FP, TN, FN,
+\begin{equation}
+\mathrm{Acc} = \tfrac{TP+TN}{TP+TN+FP+FN},\quad
+\mathrm{Prec} = \tfrac{TP}{TP+FP},\quad
+\mathrm{Rec} = \tfrac{TP}{TP+FN},\quad
+F_1 = \tfrac{2\,\mathrm{Prec}\cdot\mathrm{Rec}}{\mathrm{Prec}+\mathrm{Rec}}.
+\end{equation}
+AUC-ROC is the area under the receiver-operating-characteristic curve; AUPRC is the area under the
+precision--recall curve, whose no-skill baseline equals the positive prevalence ($\approx 0.067$
+here) and which is the more informative discrimination metric under heavy imbalance (Saito and
+Rehmsmeier, 2015). The Youden's $J$ optimal threshold maximizes $J = \text{sensitivity} +
+\text{specificity} - 1$ and is used to report threshold-dependent metrics at a clinically sensible
+operating point rather than at 0.5. The Brier score is the mean squared difference between predicted
+probability and outcome.
+
+\subsection{Extraction-quality metrics}
+For each binary Tier-2 feature we report the full confusion matrix (TP, TN, FP, FN), accuracy,
+precision, recall, and F1, together with the cohort base rate; because accuracy alone is misleading
+under low prevalence (a majority-class predictor scores high accuracy while recovering no positives),
+we read precision/recall/F1 as primary and flag degenerate predictors explicitly. Continuous/ordinal
+features are scored by mean absolute error (MAE) and Pearson $r$.
+
+\subsection{Statistical analysis}
+Our primary, pre-specified test of whether the LLM contributes patient-specific information beyond a constant vector is the paired exchangeability permutation test on the Personalized-vs-Median AUC gap (the median-imputation control, Section 6.2); all other tests are secondary.
+Discrimination uncertainty was assessed by a paired nonparametric bootstrap (shared resample indices
+across arms; seed 42; $n = 2{,}000$; 2.5/97.5 percentile; resamples lacking both classes discarded),
+applied identically to AUC-ROC and AUPRC (Table~\ref{tab:survey4arm}; per-arm AUPRC intervals in
+\texttt{outputs/auprc\_ci\_unified.json}). For the AUC gap between the personalized and baseline conditions we additionally ran a
+label-permutation test (10,000 permutations) (secondary), and McNemar's test, $\chi^2 = (|b-c|-1)^2/(b+c)$,
+compared paired threshold decisions. We also evaluate the median-imputed control (constant
+training-median Tier-2 vector) and report the paired exchangeability permutation test for the personalized
+versus median AUC gap (primary, pre-specified; the patient-specific-information test, Section 6.2). Two models' marginal
+bootstrap CIs overlapping does not by itself imply their paired difference is non-significant, so we
+report the permutation tests as well, and interpret them in light of the well-powered ablation
+(Section 6.3).
+
+\subsection{Reproducibility}
+Python 3.13; scikit-learn (RandomForestClassifier); SHAP (TreeExplainer); Ollama serving Llama 3;
+random seed 42 throughout. Reported numbers are produced by several scripts: \texttt{fair\_comparison.py} (Llama-3 pipeline), \texttt{gpt4\_extraction.py} (GPT-4o extraction), \texttt{verify\_paper\_numbers.py} (Tables~\ref{tab:survey4arm} and~\ref{tab:combined} bootstrap CIs), \texttt{analysis\_supplement.py} (ablation, calibration, permutation), \texttt{benchmark\_two\_model.py} (cross-model benchmark), and \texttt{verify\_phase345.py} (n-reconciliation, BMI sensitivity, cohort statistics). A reproducibility checklist is in Appendix B.
+
+% ===================== 6 RESULTS =====================
+\section{Results}
+
+\subsection{Extraction benchmark (primary result)}
+Figure~\ref{fig:extraction} and Table~\ref{tab:extraction} report extraction quality against participant ground truth. The pattern is the
+result, and it is consistent.
+
+\figblock{fig02.png}{\linewidth}{\refstepcounter{figure}\label{fig:extraction}\textbf{Figure~\thefigure:} LLM (Llama-3) Tier-2 extraction quality vs.\ participant ground truth; binary features colored by recall of the positive class, numeric features by correlation with ground truth.}
+
+\textbf{Binary features.} High cholesterol---the only binary Tier-2 feature with a reasonably
+balanced base rate (13/75)---is the clearest case of genuine extraction: accuracy 0.84, precision
+0.60, but recall only 0.23 (TP $=3$, FN $=10$), i.e., usable but missing most positives. For stroke,
+heart disease/attack, difficulty walking, and cost-related care barriers, the extractor recovered no
+positive cases at all (precision and recall $=0$); their high headline accuracies (0.97, 0.99, 0.96,
+0.77) are artifacts of low prevalence (1--21\% base rate), since a constant ``no'' scores similarly.
+The cost-barrier feature is the sharpest failure: 16 participants reported a barrier and none were
+recovered. The two features with high $F_1$---AnyHealthcare ($F_1 = 0.76$) and CholCheck
+($F_1 = 0.58$)---require \emph{different} explanations. AnyHealthcare owes its score to a
+majority-positive default: almost everyone has coverage, so defaulting to ``yes'' yields recall
+$=1.00$ but precision 0.61, with 29 false positives---high $F_1$ without genuine reading. CholCheck,
+by contrast, is \emph{not} an all-positive default: its recall is only moderate (0.47) at precision
+0.78 (TP $=21$, FP $=6$), so it discriminates rather than blanket-guessing, and it emerges as one of
+the paper's two genuine free-text reading successes once benchmarked against a profile-only baseline
+(Section 6.1.1). In short, among the binary features only HighChol and CholCheck discriminate rather
+than defaulting to the majority class, and both have limited recall (0.23 and 0.47).
+
+\textbf{Continuous/ordinal features.} Days of poor mental and physical health show no correlation
+with ground truth ($r = 0.000$; MAE 8.23 and 6.61 on a 0--30 scale): phrases like ``some days'' do
+not map to specific integers. Education has low absolute error (MAE 0.87) but slightly negative
+correlation ($r = -0.152$), i.e., low error from limited spread rather than recovery. Income is
+poorly recovered (MAE 2.91 on 1--8; $r = 0.141$).
+
+\textbf{Takeaway.} Free-text LLM extraction is feasible for commonly verbalized binary conditions,
+marginal for some, and unreliable for numeric symptom counts and rarely volunteered or sensitive
+items. A caveat on what this measures: the benchmark scores the \emph{product} of question coverage,
+participant verbalization, and extraction---for a feature the participant never mentions, a low score
+means ``nothing to extract,'' not an extraction-model failure. The free text bears this out: income,
+education, the cost barrier, and the rare conditions appear in only $0$--$3\%$ of answers (income
+2/75, education 2/75, cost barrier 2/75, stroke 0/75), so their low recovery is largely a
+non-verbalization (elicitation / question-coverage) limitation rather than a pure model failure;
+difficulty walking is the exception---relevant content appears in 25/75 answers yet is still
+unrecovered, a genuine extraction gap. The design implication (Section 7): numeric and socioeconomic
+items are better collected by a structured input than inferred from prose, and sensitive items need
+question designs that explicitly invite disclosure.
+
+\begin{center}
+{\small\refstepcounter{table}\label{tab:extraction}\textbf{Table~\thetable:} LLM extraction quality vs.\ participant ground truth ($N = 75$).
+Precision/recall/F1 are primary; high accuracy on rare items reflects prevalence, not recovery.
+Degenerate $=$ no positives recovered.}
+
+\vspace{4pt}
+{\footnotesize
+\begin{tabular}{@{}l cccc cccc l@{}}
+\multicolumn{10}{c}{\textit{Binary features (TP/TN/FP/FN; base rate $n_{\text{pos}}$)}}\\
+\toprule
+Feature & Acc & Prec & Rec & F1 & TP & TN & FP & FN & Reading \\
+\midrule
+HighChol & 0.84 & 0.60 & 0.23 & 0.33 & 3 & 60 & 2 & 10 & usable, low recall ($n_{\text{pos}}$=13) \\
+CholCheck & 0.60 & 0.78 & 0.47 & 0.58 & 21 & 24 & 6 & 24 & discriminates ($n_{\text{pos}}$=45) \\
+Stroke & 0.97 & 0.00 & 0.00 & 0.00 & 0 & 73 & 0 & 2 & degenerate ($n_{\text{pos}}$=2) \\
+HeartDiseaseorAttack & 0.99 & 0.00 & 0.00 & 0.00 & 0 & 74 & 0 & 1 & degenerate ($n_{\text{pos}}$=1) \\
+AnyHealthcare & 0.61 & 0.61 & 1.00 & 0.76 & 45 & 1 & 29 & 0 & majority-positive ($n_{\text{pos}}$=45) \\
+NoDocbcCost & 0.77 & 0.00 & 0.00 & 0.00 & 0 & 58 & 1 & 16 & failure ($n_{\text{pos}}$=16) \\
+DiffWalk & 0.96 & 0.00 & 0.00 & 0.00 & 0 & 72 & 0 & 3 & degenerate ($n_{\text{pos}}$=3) \\
+\bottomrule
+\end{tabular}
+
+\vspace{6pt}
+\begin{tabular}{@{}l c c l@{}}
+\multicolumn{4}{c}{\textit{Continuous / ordinal features}}\\
+\toprule
+Feature & MAE & Pearson $r$ & Reading \\
+\midrule
+MentHlth (0--30) & 8.23 & 0.000 & no recovery of day counts \\
+PhysHlth (0--30) & 6.61 & 0.000 & no recovery of day counts \\
+Education (1--6) & 0.87 & $-0.152$ & low error from limited spread \\
+Income (1--8) & 2.91 & 0.141 & rarely stated; poorly recovered \\
+\bottomrule
+\end{tabular}
+}
+\end{center}
+
+\subsubsection{Cross-model validation of the extraction benchmark}
+A single-model benchmark confounds model capability with feature extractability: a failure could be a
+property of free-text extraction or merely of a small, heavily quantized local model. We therefore
+re-ran the \emph{identical} pipeline---identical prompt, identical \texttt{JSON\_START/JSON\_END}
+regex parser, identical 75 records, identical training-median fallback---changing only the extractor,
+substituting GPT-4o for Llama-3-8B. Parse success rose from 73/75 (Llama-3) to 75/75 (GPT-4o).
+
+The failure profile is \textbf{substantially model-dependent, not fundamental} (all benchmark values
+at temperature 0.2). GPT-4o recovers signal Llama-3 could not (Table~\ref{tab:twomodel}): mental-health
+day counts rise from $r \approx 0$ to $r = 0.28$ ($p = 0.015$, significant), although physical-health
+recovery, while improved, is \emph{not} significant at this sample ($r = 0.18$, $p = 0.12$);
+difficulty-walking recall rises from $0.00$ to $0.33$; and high-cholesterol $F_1$ from $0.33$ to $0.67$
+(CholCheck $0.58 \to 0.73$). What remains unrecovered by
+\emph{both} models is concentrated in (i) truly rare conditions (stroke, heart disease; base rates
+1--2, statistically untestable at this $N$) and (ii) socioeconomic items participants do not verbalize
+(income $r \approx 0.03$, education $r \approx 0.05$)---i.e., the durable failures are plausibly
+fundamental, while the numeric-count failure was largely a weak-model artifact. Aggregate
+informativeness improves accordingly: GPT-4o's extracted vectors are closer to ground truth than the
+population median for 69.3\% of participants (52/75; exact binomial $p = 0.001$ against chance---a
+well-powered test over all 75 cases, sharing none of the prediction task's five-positive power
+problem), versus 50.7\% for Llama-3 (38/75; $p = 1.0$, indistinguishable from chance), and on the downstream task its
+Personalized condition reaches AUC 0.839 [95\% CI 0.617--0.977] and AUPRC 0.389---leading on
+\emph{both} metrics, unlike Llama-3 whose AUPRC reverses below baseline. We apply to GPT-4o the same skepticism we apply to Llama-3: its Personalized AUC (0.839) exceeds the Oracle (0.781) by $+0.058$ and its AUPRC (0.389) exceeds the Oracle's (0.189)---extraction cannot genuinely beat the ground truth it estimates, so these are inflated upper bounds at five positives, not clean wins (cf.\ Llama-3's $+0.020$). The gain is also non-uniform: GPT-4o is marginally \emph{worse} than Llama-3 on income ($r = 0.03$ vs.\ $0.14$) and similar on education (both within noise of zero), so ``GPT-4o recovers what Llama-3 could not'' holds for numeric health-day counts and several binary conditions, not socioeconomic items. As a floor, a trivial keyword/regex baseline (Table~\ref{tab:twomodel}, ``Keyword'' column) recovers almost nothing on the binary features ($F_1 \leq 0.16$, near-zero recall: it fires only when the literal term appears), so both LLMs add real value over literal matching---though much of that advantage comes from the LLM \emph{inferring} unstated values off the Tier-1 profile rather than from reading the free text (Section 8). For a builder, the practical
+implication is that numeric and common-binary clinical features become extraction candidates with a
+frontier model, whereas rare-event and socioeconomic features should be collected structurally
+regardless of model.
+
+\textbf{Extraction stability.} A temperature-0 replication across three independent API seeds confirms
+the cross-model gain is reproducible rather than a single-draw artifact. Parsing succeeded 75/75 in
+every run, and the headline binary feature is fully deterministic: GPT-4o's high-cholesterol $F_1$ is
+identical across all three seeds (0.73 at temperature 0---consistent with, and slightly above, the
+0.67 temperature-0.2 benchmark value in Table~\ref{tab:twomodel}, as expected for greedy decoding;
+100\% per-participant agreement, as is every other binary feature except CholCheck at 93\%).
+Numeric-count recovery stays reproducibly positive---physical-health $r = 0.24$ (SD $<0.01$) and
+mental-health $r = 0.26$ (SD $0.08$, range 0.18--0.36)---so the recovery of symptom-day signal that
+Llama-3 missed ($r \approx 0$) holds across seeds, with only the exact mental-health magnitude showing
+run-to-run variance. Importantly, this seed-to-seed SD measures run-to-run determinism, \emph{not}
+statistical significance: a correlation can be perfectly reproducible across seeds and still be
+statistically indistinguishable from zero, as physical-health recovery is ($p = 0.12$;
+Table~\ref{tab:twomodel}). As expected, the items the benchmark already flags as weak are also the
+least stable (difficulty-walking $F_1$ turns on a single of three positives; education $r$ fluctuates
+around zero). Per-seed metrics and per-feature agreement are in \texttt{outputs/gpt4o\_stability.csv}
+and \texttt{.json}.
+
+\begin{center}
+{\small\refstepcounter{table}\label{tab:twomodel}\textbf{Table~\thetable:} Two-model extraction benchmark (identical prompt/parser; $N = 75$ paired
+ground truth). Binary features: $F_1$ (recall); numeric features: Pearson $r$. Parse success: Llama-3
+73/75, GPT-4o 75/75. ``Base rate'' is the number of participants with a positive ground-truth value (binary features) or a non-zero ground-truth value (numeric features, e.g.\ $>0$ poor-health days).}
+
+\vspace{4pt}
+{\footnotesize
+\begin{tabular}{@{}l c c c cc@{}}
+\toprule
+Feature (base rate) & Type & Keyword & Profile-only & Llama-3-8B & GPT-4o \\
+\midrule
+HighChol (13) & binary & 0.14 & 0.53 (0.39) & 0.33 (0.23) & \textbf{0.67 (0.54)} \\
+CholCheck (45) & binary & 0.16 & 0.36 (0.22) & 0.58 (0.47) & \textbf{0.73 (0.67)} \\
+AnyHealthcare (45) & binary & 0.09 & 0.16 (0.09) & 0.76 (1.00) & 0.76 (1.00) \\
+NoDocbcCost (16) & binary & 0.00 & 0.40 (1.00) & 0.00 (0.00) & 0.11 (0.06) \\
+Stroke (2) & binary & 0.00 & 0.00 & 0.00 & 0.00 (untestable) \\
+HeartDiseaseorAttack (1) & binary & 0.00 & 0.00 & 0.00 & 0.00 (untestable) \\
+DiffWalk (3) & binary & 0.00 & 0.18 (0.33) & 0.00 (0.00) & \textbf{0.50 (0.33)} \\
+MentHlth (61) & numeric & --- & $r=0.25$ & $r=0.00$ (degen.) & $r=+0.28$ ($p=.015$) \\
+PhysHlth (58) & numeric & --- & \textbf{$r=0.44$} & $r=0.00$ (degen.) & $r=+0.18$ ($p=.12$, n.s.) \\
+Education (75) & numeric & --- & $r=-0.01$ & $r=-0.15$ ($p=.19$) & $r=+0.05$ ($p=.65$) \\
+Income (75) & numeric & --- & $r=+0.03$ & $r=+0.14$ ($p=.23$) & $r=+0.03$ ($p=.81$) \\
+\bottomrule
+\end{tabular}}
+
+\vspace{4pt}
+{\footnotesize \textbf{Profile-only} = a Tier-1$\to$Tier-2 predictor (per feature; logistic/ridge,
+BRFSS-trained, hard \texttt{predict()} outputs) applied to the intake profile with \emph{no free text}
+(Section 6.1.1; \texttt{outputs/profile\_only\_baseline.json}); it isolates profile-based clinical
+inference from free-text reading, so the value of the text is $(\text{LLM}-\text{Profile-only})$.
+Numeric rows: two-sided analytic Pearson $p$; only GPT-4o mental-health is significant at
+$\alpha=0.05$ (Llama-3 mental/physical are degenerate constant outputs, $r$ undefined). Aggregate
+\%-closer-to-truth-than-median: 50.7\% (Llama-3; 38/75, exact binomial $p=1.0$) $\to$ 69.3\% (GPT-4o;
+52/75, $p=0.001$). Downstream Personalized AUC 0.801 $\to$ 0.839; AUPRC 0.250 $\to$ 0.389.}
+\end{center}
+
+\figblock{fig15_two_model_extraction.png}{\linewidth}{\refstepcounter{figure}\label{fig:twomodel}\textbf{Figure~\thefigure:} Two-model extraction
+quality (Llama-3-8B vs.\ GPT-4o), identical prompt and parser, $N = 75$ paired ground truth.
+\textit{Left:} binary Tier-2 features, extraction $F_1$ by model. \textit{Right:} numeric/ordinal
+Tier-2 features, Pearson $r$ vs.\ ground truth. GPT-4o improves recovery of several verbalized
+binary conditions over Llama-3; its apparent numeric-count recovery, however, does not exceed a
+profile-only baseline (Table~\ref{tab:twomodel}; Section 6.1.1). Both fail on rare events (base rate
+$<5$) and socioeconomic items.}
+
+\textbf{Does the extraction read the text, or infer from the intake profile?} The extraction prompt
+instructs the model to infer unstated Tier-2 features from the Tier-1 profile (Appendix C), so the
+benchmark above measures profile-conditioned inference \emph{plus} free-text reading. To isolate the
+two, we add a \textbf{profile-only} baseline (Table~\ref{tab:twomodel}, column~3): a per-feature
+Tier-1$\to$Tier-2 predictor (logistic for binary, ridge for numeric; BRFSS-trained, seed~42) applied
+to each participant's intake profile with \emph{no free text}. The value attributable to the text is
+then $(\text{LLM}-\text{Profile-only})$. Beating the profile-only control is \emph{necessary but not
+sufficient} for reading: the feature must also not be a base-rate default (the check already applied in
+Section~6.1), because the profile-only column can itself post degenerate base-rate $F_1$ on skewed
+features (AnyHealthcare, NoDocbcCost) and must be read with the same caution as the LLM columns. On
+both criteria, \emph{genuine reading survives for only two binary features}: high cholesterol
+($0.53\to0.67$; $+0.14$, though over half the GPT-4o $F_1$ is already profile-recoverable) and
+cholesterol-check ($0.36\to0.73$; $+0.38$), which genuinely discriminates (TP~21, FP~6, recall~0.47,
+precision~0.78), not an all-positive default. The large AnyHealthcare gap ($0.16\to0.76$; $+0.60$) is
+\emph{not} evidence of reading: the LLM defaults to ``has coverage'' for 74/75 participants (recall
+1.00, precision 0.61; Section~6.1), while the balanced-trained profile-only predictor defaults the
+opposite way (recall 0.09) on a $\sim$95\%-positive base rate---the gap merely contrasts two opposite
+degenerate defaults. DiffWalk ($0.18\to0.50$) turns on a single of three positives and is too fragile
+to count. \emph{The numeric-count ``recovery'' does not survive the control either:} GPT-4o's
+mental-health $r$ (0.28) barely exceeds the profile-only predictor (0.25; $+0.03$), and for
+physical-health the profile-only predictor ($r=0.44$) \emph{outperforms} the LLM extraction ($r=0.18$).
+We therefore \textbf{withdraw the claim} that GPT-4o meaningfully reads numeric symptom counts from free
+text: that apparent recovery is profile-based clinical inference, not text comprehension. The durable
+free-text contribution is confined to two explicitly verbalized binary conditions (high cholesterol and
+cholesterol-check); numeric, rare, and socioeconomic Tier-2 items are profile-recoverable, base-rate
+defaults, or unrecoverable, and should be collected with structured inputs (Limitation~5, now
+addressed; Section~8).
+
+\subsection{Does extraction add patient-specific information beyond population statistics?}
+A central question for any extraction pipeline is whether the LLM contributes individual-specific
+information or merely supplies, in effect, a population-typical Tier-2 vector to every participant. If
+the latter, the personalized condition would be a relabeled constant, and any apparent gain over
+baseline would reflect the augmented model $f_A$ rather than the extraction. We test this two
+ways---once on the downstream prediction task and once at the level of the extracted
+representation---and the two analyses agree.
+
+\textit{A median-imputation control.}\quad We add a fourth condition, \emph{median-imputed}, in which
+every participant receives the same constant Tier-2 vector (the training-set median) scored by the
+same augmented model $f_A$ used for the personalized and oracle conditions. The only difference
+between median-imputed and personalized is whether the Tier-2 block is a fixed population vector or
+the LLM's per-participant output; the only difference between median-imputed and oracle is
+constant-versus-ground-truth. The four-arm comparison (Table~\ref{tab:survey4arm}; Figure~\ref{fig:fourarm}) therefore isolates two
+quantities: the value of supplying any Tier-2 vector (median over baseline) and the value of supplying
+a patient-specific one (personalized over median). Three readings follow, in decreasing order of how
+much weight the data can bear.
+
+First, most of the apparent personalized improvement over baseline is attributable to the augmented
+model receiving any Tier-2 input at all, not to the extraction. Median imputation alone raises AUC-ROC
+from 0.524 to 0.696 and positive-case recall from 1/5 to 3/5 (Figure~\ref{fig:detection}); the personalized condition
+reaches 0.801 (4/5). A constant vector thus recovers the majority of the four-arm spread.
+
+Second, the personalized-over-median gap---the quantity that actually measures patient-specific
+extraction value---is $+0.106$ AUC, but it is not statistically distinguishable from zero at this
+sample size (paired exchangeability permutation test, 10,000 permutations, two-tailed $p = 0.278$). With five positive
+cases, the one additional positive that personalization recovers relative to median imputation (4/5
+vs.\ 3/5) is a 20-point recall swing attributable to a single participant. We therefore read this
+comparison as a clean null: at $N = 75$ (five positives), we find no statistically detectable evidence
+that the LLM contributes information beyond a population-typical vector. This is a statement about
+detectability at this sample size, not a demonstration that no such information exists.
+
+Third, the point-estimate ordering itself indicates that $+0.106$ is an inflated upper bound rather
+than a measured effect. The personalized AUC (0.801) exceeds the oracle AUC (0.781) by 0.020, which is
+not physically interpretable: extraction cannot recover more predictive information than is contained
+in the ground-truth values it estimates. Equivalently, the personalized-over-median gap ($+0.106$)
+exceeds the oracle-over-median gap ($+0.085$)---the LLM appears to beat ground truth---which is the
+same small-sample artifact that inflates the $+0.277$ baseline gap (Section 6.4). The defensible upper
+bound on what any Tier-2 extraction could contribute here is the oracle-over-median gap, $+0.085$.
+
+The oracle-over-median gap is the one survey quantity that compares two ground-truth--based values, so
+it is the right one to match against the powered estimate---but it must be matched to the
+\emph{same} contrast on BRFSS. The corresponding BRFSS oracle-over-median gain is $+0.023$
+(Table~\ref{tab:combined}), not the $+0.073$ oracle-over-\emph{baseline} combined gain; pairing the
+survey $+0.085$ with $+0.073$ crosses two different contrasts. Read on matched contrasts, the survey
+does not agree with the powered estimate---it \emph{uniformly inflates} it by $\approx3.5\times$:
+any-vector-over-baseline $+0.172$ vs.\ $+0.050$ ($3.4\times$), oracle-over-median $+0.085$ vs.\ $+0.023$
+($3.7\times$), and combined oracle-over-baseline $+0.257$ vs.\ $+0.073$ ($3.5\times$). This uniform
+$\sim\!3.5\times$ inflation across \emph{every} contrast is exactly what a broken baseline at five
+positive cases produces, and it is a cleaner statement of this paper's thesis than any claim of
+survey--BRFSS agreement. Comparing the LLM-\emph{extracted} gain to the powered gain would compound the
+error, since that quantity is additionally contaminated by the small-sample inflation described above.
+
+\begin{center}
+{\small\refstepcounter{table}\label{tab:survey4arm}\textbf{Table~\thetable:} Discrimination on the survey cohort ($N = 75$; 5 positive), four conditions.
+The median-imputed condition assigns the constant training-set median Tier-2 vector to every
+participant, scored by the same augmented model $f_A$; it isolates the value of any Tier-2 vector
+(median over baseline) from the value of a patient-specific one (personalized over median).
+Threshold-independent metrics; operating-point metrics in Table~\ref{tab:operating}.}
+
+\vspace{4pt}
+{\small
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+Model & AUC-ROC & AUC-ROC 95\% CI & AUPRC & AUPRC 95\% CI \\
+\midrule
+Baseline (Tier-1)                 & 0.524 & [0.253, 0.871] & 0.264 & [0.027, 0.680] \\
+Median-imputed (constant Tier-2)  & 0.696 & [0.341, 0.958] & 0.326 & [0.030, 0.738] \\
+Personalized---Llama-3 (extracted) & 0.801 & [0.561, 0.959] & 0.250 & [0.056, 0.673] \\
+Personalized---GPT-4o (extracted)  & 0.839 & [0.617, 0.977] & 0.389 & [0.068, 0.781] \\
+Oracle (ground-truth Tier-2)      & 0.781 & [0.590, 0.944] & 0.189 & [0.057, 0.530] \\
+\bottomrule
+\end{tabular}}
+
+\vspace{4pt}
+{\footnotesize\raggedright Paired bootstrap (shared resample indices across arms), seed 42,
+$n = 2{,}000$, 2.5/97.5 percentile; resamples lacking both classes are discarded (1{,}987/2{,}000
+valid). AUC-ROC and AUPRC confidence intervals use this single protocol
+(\texttt{outputs/auprc\_ci\_unified.json}). Intervals are wide and overlapping
+because the cohort has 5 positives; Section 6.4 explains why no reliable effect is inferred. The
+median-imputed control was added to test patient-specific signal. Its AUPRC (0.326 [0.030, 0.738]) is
+in fact the \emph{highest} among the Baseline, Median-imputed, Llama-3-Personalized, and Oracle
+arms (GPT-4o's Personalized arm reaches 0.389)---within those four arms a constant population vector
+is no worse than the Llama-3-extracted or ground-truth vectors on the imbalance-appropriate metric, consistent with (though, at
+five positives, not proof of) the no-patient-specific-gain reading (Section 6.4). Recall at the Youden $J$ threshold: Baseline 1/5,
+Median-imputed 3/5, Personalized (both extractors) 4/5, Oracle 4/5 (Figure~\ref{fig:detection}). Key contrasts:
+Median$-$Baseline $=+0.172$; Personalized\textsubscript{Llama-3}$-$Median $=+0.106$ ($p = 0.278$, n.s.);
+Personalized\textsubscript{GPT-4o}$-$Median $=+0.143$ ($p = 0.073$); Oracle$-$Median $=+0.085$;
+Personalized\textsubscript{Llama-3}$-$Oracle $=+0.020$ and Personalized\textsubscript{GPT-4o}$-$Oracle
+$=+0.058$ (both not physically interpretable---extraction cannot exceed ground truth---so both are
+inflated upper bounds).\par}
+\end{center}
+
+\figblock{fig_median_arm_comparison.png}{\linewidth}{\refstepcounter{figure}\label{fig:fourarm}\textbf{Figure~\thefigure:} Four-arm comparison on the
+survey cohort ($N = 75$, 5 positive). \textit{Left:} ROC curves for Baseline, Median-imputed,
+Personalized, and Oracle. \textit{Right:} AUC-ROC point estimates with 95\% bootstrap intervals. The
+key test is Personalized vs.\ Median (the patient-specific signal): $\Delta$AUC $=+0.106$ but not
+statistically distinguishable from zero ($p = 0.278$). The intervals are wide and overlapping at five
+positives, and the Personalized $>$ Oracle ordering is within noise (extraction cannot exceed ground
+truth); the median gap is therefore an inflated upper bound, not a measured effect.}
+
+\figblock{fig_median_arm_recall.png}{0.8\linewidth}{\refstepcounter{figure}\label{fig:detection}\textbf{Figure~\thefigure:} Positive-case detection at the
+Youden's $J$ threshold. Median imputation alone already recovers 3/5 positives; the personalized (LLM)
+condition recovers 4/5, matching the oracle. Most of the detection improvement over baseline (1/5)
+comes from supplying the augmented model any Tier-2 vector; the LLM's marginal contribution is a
+single additional case (4/5 vs.\ 3/5), within single-case noise at this sample size.}
+
+\textit{A vector-distance diagnostic.}\quad The representation-level analysis reaches the same
+conclusion by a different route (Table~\ref{tab:vecdist}). In feature-range-normalized space, the mean distance from
+each LLM vector to the training median is 0.825---only the two parse-failure cases sit at distance
+zero---so the extractor is not collapsing to a constant; it produces genuinely varying output.
+However, the mean distance from the LLM vector to participant ground truth (1.256) is essentially
+identical to the distance from the population median to ground truth (1.272), and the LLM vector is
+closer to ground truth than the median is for only 50.7\% of participants---no better than a coin
+flip. The variation the extractor produces is therefore real but not aligned with truth: it varies
+across participants without, on average, moving toward the correct values.
+
+\begin{center}
+{\small\refstepcounter{table}\label{tab:vecdist}\textbf{Table~\thetable:} Vector-distance diagnostic (L2 in feature-range-normalized space,
+$N = 75$, both extractors). Neither extractor collapses to a constant. \textbf{Llama-3} is on average no closer to ground truth than the population median (50.7\%); \textbf{GPT-4o} is closer for 69.3\% of participants.}
+
+\vspace{4pt}
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+Distance & Mean & Median & SD & Range \\
+\midrule
+\multicolumn{5}{l}{\textit{Llama-3-8B}}\\
+\quad LLM vector $\to$ training median & 0.825 & 1.030 & 0.399 & 0.000--1.457 \\
+\quad LLM vector $\to$ participant ground truth & 1.256 & 1.258 & 0.524 & 0.000--2.372 \\
+\addlinespace
+\multicolumn{5}{l}{\textit{GPT-4o}}\\
+\quad LLM vector $\to$ training median & 0.748 & 1.010 & 0.433 & 0.143--1.457 \\
+\quad LLM vector $\to$ participant ground truth & 1.155 & 1.140 & 0.516 & 0.094--2.270 \\
+\addlinespace
+Ground-truth vector $\to$ training median (shared) & 1.272 & 1.263 & 0.483 & --- \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+{\footnotesize Closer to ground truth than the median: \textbf{50.7\%} of participants for Llama-3
+(near chance) vs.\ \textbf{69.3\%} for GPT-4o. Llama-3 $\approx$ median (distance $<0.01$): 2/75
+(parse-failure cases). The stronger extractor moves the aggregate vector measurably toward ground
+truth.\par}
+\end{center}
+
+\textit{Joint reading (both extractors).}\quad The two diagnostics agree, and both are
+extractor-dependent. \textbf{For Llama-3-8B}, the median-imputed control shows no detectable
+patient-specific signal on the downstream task (Personalized vs.\ Median $p = 0.278$) and the
+vector-distance analysis shows its extracted vectors, while non-constant, are no closer to truth than
+a constant would be (50.7\%, near chance). \textbf{For GPT-4o} (Section 6.1.1) the same diagnostics
+move in the positive direction but remain underpowered: its vectors are closer to ground truth than
+the median for 69.3\% of participants, and the Personalized-vs-Median gap rises to $+0.143$ AUC with
+$p = 0.073$---suggestive but not significant at five positives. The honest synthesis is a
+\emph{gradient}: patient-specific signal is undetectable with the weak local model and
+suggestive-but-underpowered with a frontier model; we claim a demonstrated patient-specific gain for
+neither, but the evidence is markedly stronger for GPT-4o. This tracks the per-feature benchmark
+(Section 6.1): the features GPT-4o recovers (cholesterol; numeric health-day counts) are exactly those
+that pull the aggregate vector toward truth, while the items unrecovered by both models do not. It is a limitation to be resolved by the adequately powered study of Section 8, not
+evidence that extraction is impossible in principle. The same architecture-versus-information question
+can be asked where it is actually well powered: applying the identical median-imputation control to
+the 50,736-row BRFSS holdout (Section 6.3) shows that most, but not all, of the combined Tier-2 benefit
+is attributable to supplying any Tier-2 vector rather than a patient-specific one---and, at that sample
+size, the remaining individualized contribution is small but statistically resolvable. The survey
+result above should be read as consistent with that picture, not as evidence against it: at $N=75$ we
+simply lack the power to detect an effect of the size the BRFSS analysis indicates is really there.
+
+\subsection{Do the extended-history features carry signal? (BRFSS, powered)}
+The five-positive survey cannot establish whether Tier-2 features help in principle; the large BRFSS
+holdout can. We report two complementary analyses.
+
+\textbf{Importance.} Figure~\ref{fig:shap} shows global SHAP importance ($n = 500$ test sample) for the augmented model; the corresponding random-forest impurity importance (training set, $N = 202{,}944$) is in Appendix~\ref{app:impurity}. By SHAP,
+HighChol (0.052) is the strongest Tier-2 feature and ranks alongside Age, followed by Income, PhysHlth,
+Education, MentHlth, DiffWalk, and HeartDiseaseorAttack. Impurity importance ranks the continuous
+Tier-2 features higher still, which we read partly as its known bias toward high-cardinality
+features---hence we foreground the SHAP ranking.
+
+\figblock{fig04.png}{\linewidth}{\refstepcounter{figure}\label{fig:shap}\textbf{Figure~\thefigure:} Global SHAP feature importance for the Oracle model (BRFSS test sample, $n=500$); Tier-1 and Tier-2 features interleave, with HighChol the strongest Tier-2 driver.}
+
+\textbf{Ablation (the decisive test).} Importance does not equal discrimination gain, so we add each
+Tier-2 feature individually to the Tier-1 model on the holdout and measure $\Delta$AUC with bootstrap
+CIs (Table~\ref{tab:ablation}). Two facts dominate. First, the Tier-1-only holdout AUC is 0.7188---squarely in the
+high-0.70s reported in the literature (Xie et al., 2019; Muhammad et al., 2025) and far above
+the survey's 0.524, confirming directly that the survey baseline is anomalous due to cohort
+composition, not the feature set. Second, the marginal value of each Tier-2 feature is small: the
+largest single-feature gain is Income at $+0.0083$, followed by HighChol $+0.0069$ and MentHlth
+$+0.0044$ (all with CIs excluding zero); Education and PhysHlth are not significant; and DiffWalk
+($-0.0066$), NoDocbcCost ($-0.0025$), and Stroke ($-0.0021$) significantly reduce AUC when added
+alone, likely injecting noise at very low base rates. Taken together, however, the eleven Tier-2
+features are far from worthless: adding all of them at once raises holdout AUC from 0.719 [0.713,
+0.725] to 0.792 [0.787, 0.797]---a combined $\Delta$AUC $=+0.073$ that is unambiguous at this sample
+size (Table~\ref{tab:combined}). The individual contributions are small and partly redundant, but collectively the
+extended clinical history carries real, well-powered discriminative signal. The per-feature
+significance flags in Table~\ref{tab:ablation} are uncorrected across the eleven tests and should be
+read as exploratory; only the combined $+0.073$ is confirmatory, and the two marginal negative
+features (NoDocbcCost, Stroke; $\Delta$AUC $\approx -0.002$) would not survive a multiple-comparison
+correction.
+
+This is the paper's pivotal quantitative finding, and it reframes the survey result: if the best
+single extended-history feature adds $<0.01$ AUC on 50,000 rows, then a $+0.28$ AUC swing on 75 people
+cannot be a faithful measurement of the value of those features---it is small-sample noise against a
+broken baseline (Section 6.4).
+
+\begin{center}
+{\small\refstepcounter{table}\label{tab:ablation}\textbf{Table~\thetable:} Per-feature Tier-2 ablation on the BRFSS holdout ($n \approx 50{,}700$). Each
+row adds one Tier-2 feature to the Tier-1 model (holdout AUC 0.7188). $\Delta$AUC with bootstrap 95\%
+CI; Sig.\ marks CIs excluding zero. Sorted by $\Delta$AUC.}
+
+\vspace{4pt}
+\begin{tabular}{@{}l c c c@{}}
+\toprule
+Added Tier-2 feature & AUC & $\Delta$AUC & 95\% CI (Sig.) \\
+\midrule
+Income & 0.7270 & $+0.0083$ & [$+0.0035$, $+0.0126$] yes \\
+HighChol & 0.7257 & $+0.0069$ & [$+0.0034$, $+0.0110$] yes \\
+MentHlth & 0.7232 & $+0.0044$ & [$+0.0009$, $+0.0081$] yes \\
+Education & 0.7218 & $+0.0031$ & [$-0.0011$, $+0.0072$] no \\
+PhysHlth & 0.7211 & $+0.0023$ & [$-0.0018$, $+0.0063$] no \\
+CholCheck & 0.7189 & $+0.0001$ & [$-0.0012$, $+0.0013$] no \\
+AnyHealthcare & 0.7172 & $-0.0015$ & [$-0.0031$, $+0.0001$] no \\
+Stroke & 0.7167 & $-0.0021$ & [$-0.0040$, $-0.0001$] yes ($-$) \\
+NoDocbcCost & 0.7163 & $-0.0025$ & [$-0.0048$, $-0.0004$] yes ($-$) \\
+HeartDiseaseorAttack & 0.7160 & $-0.0028$ & [$-0.0060$, $+0.0004$] no \\
+DiffWalk & 0.7121 & $-0.0066$ & [$-0.0096$, $-0.0034$] yes ($-$) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+{\small\refstepcounter{table}\label{tab:combined}\textbf{Table~\thetable:} Combined Tier-2 contribution on the BRFSS holdout ($N = 50{,}736$; 7,995
+positives), including the median-imputation control. Bootstrap 95\% CIs.}
+
+\vspace{4pt}
+\begin{tabular}{@{}l c c@{}}
+\toprule
+Model & AUC-ROC & 95\% CI \\
+\midrule
+Tier-1 only (Baseline) & 0.7188 & [0.7128, 0.7248] \\
+Tier-1 + median Tier-2 (constant vector) & 0.7692 & [0.7641, 0.7745] \\
+Tier-1 + all 11 Tier-2 (Oracle) & 0.7919 & [0.7870, 0.7968] \\
+\midrule
+$\Delta$AUC (median $-$ baseline) & $+0.0504$ & \\
+$\Delta$AUC (oracle $-$ median) & $+0.0227$ & \\
+$\Delta$AUC (oracle $-$ baseline, combined) & $+0.0731$ & \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+{\footnotesize\raggedright All three rows were produced in a single pass with the same bootstrap protocol (seed 42, $n=2{,}000$ paired resamples; \texttt{verify\_paper\_numbers.py}); the resample indices are shared across rows, so the intervals are directly comparable.\par}
+\end{center}
+
+\textbf{Decomposing the combined effect: any-vector value versus patient-specific information.} The
+same median-imputation control introduced in Section 6.2 can be applied here, at a sample size where
+its result is precise rather than illustrative. Supplying every holdout participant the constant
+training-median Tier-2 vector, scored by the same augmented model, raises AUC from 0.719 [0.713,
+0.725] to 0.769 [0.764, 0.774]---a $+0.050$ gain from supplying \emph{any} Tier-2 vector at all (even a
+constant one), with no patient-specific information whatsoever. (We avoid calling this an
+``architecture'' effect: the baseline-to-median step changes both the model, $f_B \to f_A$, and the
+input width, so it is model+input confounded; the clean, unconfounded contrasts are median-vs-personalized
+and median-vs-oracle, which hold the model fixed at $f_A$.) The remaining gap to the fully informed oracle (0.792
+[0.787, 0.797]) is $+0.023$, and---unlike the corresponding comparison on the 75-person
+survey---this oracle-over-median gap is statistically resolvable here: the two intervals do not
+overlap. This is the powered counterpart to the survey's null result, and it sharpens rather than
+reverses the conclusion of Section 6.2: roughly two-thirds of the combined Tier-2 benefit ($0.050$ of
+$0.073$) is attributable to the augmented model receiving \emph{any} Tier-2 input at all, and only the
+remaining third ($0.023$ of $0.073$) reflects genuine, individualized clinical information. The same
+architecture-versus-information split that the survey could only suggest qualitatively therefore
+recurs, quantitatively, at a sample size large enough to measure it.
+
+\textbf{Covariate-shift check: why the survey baseline is anomalous.} The 0.719 holdout baseline and
+the 0.524 survey baseline differ by nearly 0.20 AUC. To test directly whether this gap is a
+covariate-shift artifact rather than a deficiency of the Tier-1 feature set, we re-evaluated the
+\emph{same} Tier-1 baseline model on the BRFSS holdout restricted to the survey's young, lean
+demographic. Restricting to participants with age $\leq 39$ years and BMI $<27$ ($n = 3{,}793$) drops
+the baseline holdout AUC from 0.719 [0.713, 0.725] to 0.595 [0.536, 0.657]; a looser match
+(age $\leq 44$ years, BMI $<30$; $n = 7{,}309$) gives 0.650 [0.611, 0.687] (Figure~\ref{fig:covshift}).
+The model's discrimination drops sharply on its \emph{own} training distribution once that
+distribution is matched to the cohort, accounting for \emph{most} of the survey gap: of the full
+$0.719 \to 0.524$ drop ($0.195$), demographic matching explains $0.124$ ($0.719 \to 0.595$), leaving a
+$\sim\!0.071$ residual ($0.595$ vs.\ $0.524$) attributable to small-sample noise or unmodeled shift.
+The near-chance survey baseline is thus largely cohort composition---a young, lean sample on which BMI
+and Age, the two dominant predictors (Section 8), carry little discriminative signal---rather than a
+failure of the Tier-1 features. This
+demographic-matched check is logically distinct from the Tier-2 ablation above and is reported
+separately: the ablation ($+0.073$) measures the value of \emph{adding} extended-history features at
+full sample size, whereas this check explains the anomalously low Tier-1 \emph{baseline} on the
+survey cohort. The two quantities are not combined or compared.
+
+\figblock{fig16_covariate_shift.png}{\linewidth}{\refstepcounter{figure}\label{fig:covshift}\textbf{Figure~\thefigure:} Covariate-shift sanity check.
+Baseline (Tier-1) and Oracle (Tier-1$+$2) AUC-ROC on the full BRFSS holdout ($N \approx 50{,}736$) and
+on demographically matched subsamples restricted to the survey cohort's young/lean profile (error
+bars: 95\% bootstrap CI, $n = 2{,}000$). Restricting BRFSS to age $\leq 39$ years, BMI $<27$ drops the
+baseline AUC from 0.719 to 0.595, approaching the survey cohort's 0.524 (annotated). The near-chance
+survey baseline is therefore a covariate-shift artifact of cohort composition, not a Tier-1
+feature-set deficiency. This diagnostic is distinct from the Tier-2 ablation ($+0.073$;
+Table~\ref{tab:combined}).}
+
+\subsection{Risk-prediction case study (survey, underpowered; illustrative)}
+Table~\ref{tab:survey4arm} (Section 6.2) reports discrimination on the survey cohort. We draw no inferential conclusions
+from it, for the reasons below.
+
+\textbf{Why no claim of a real effect is made} (numbers in Table~\ref{tab:survey4arm}; ROC in Fig.~\ref{fig:roc}, PR in Fig.~\ref{fig:pr}).
+First, the powered ablation bounds the effect: all eleven Tier-2 features combined add only $+0.073$
+AUC on the 50,736-row holdout (Section 6.3), so a $+0.277$ survey swing---roughly fourfold larger,
+against an anomalously weak baseline (0.524 vs.\ 0.719 on the holdout)---is an inflated, underpowered
+estimate, not a discovery. Second, for the \emph{Llama-3} extractor the imbalance-appropriate metric
+disagrees with the ROC ranking: by AUC-ROC the order is Personalized $>$ Oracle $>$ Baseline, but by
+AUPRC it reverses to Baseline $>$ Personalized $>$ Oracle, and the median-imputed control attains the
+highest AUPRC among the four Llama-side arms (0.326, vs.\ Personalized 0.250 and Oracle 0.189). At five positive cases,
+however, AUPRC is essentially uninterpretable in \emph{either} direction---its bootstrap intervals
+span almost the entire unit range (Table~\ref{tab:survey4arm})---so we read this disagreement as
+\emph{consistent with} sampling noise and with no detectable patient-specific gain (Section 6.2), not
+as positive evidence for a null. The reversal is moreover \emph{Llama-3-specific}: for GPT-4o the
+Personalized condition leads on \emph{both} AUC (0.839) and AUPRC (0.389 $>$ baseline 0.264), so there
+is no reversal---the reason to distrust GPT-4o's survey result is the sample size and the physically
+impossible Personalized $>$ Oracle ordering ($+0.058$), not an AUPRC reversal. Third, McNemar's test is \emph{uninformative} at five positives
+($\chi^2 = 0$, $p = 1.0$: with so few discordant pairs it cannot detect a difference of any size, so we
+do not lean on it as evidence either way). Fourth, the label-permutation test on the
+personalized$-$baseline gap ($p = 0.041$, null SD 0.137) is directionally suggestive only: it favors
+the single metric on which the ordering is favorable, runs opposite to the AUPRC ordering, and reports
+a magnitude far above the powered effect. The pre-specified patient-specific-information test
+(Personalized-vs-Median, Section 6.2) is the clean null ($p = 0.278$). We explicitly \textbf{withdraw
+any claim that the personalized model ``beats'' the oracle}: the 0.020 AUC gap is within noise and the
+AUPRC ordering reverses it.
+
+\figblock{fig05.png}{\linewidth}{\refstepcounter{figure}\label{fig:roc}\textbf{Figure~\thefigure:} Survey ROC curves (Baseline, Personalized, Oracle;
+$N = 75$). AUC-ROC point estimates are shown with 95\% bootstrap CIs in the legend; no single
+$\Delta$AUC is emphasized because the survey estimate is underpowered (Section 6.4). The AUPRC
+ordering (Fig.~\ref{fig:pr}) reverses the ROC ordering, consistent with noise at five positive cases.}
+\figblock{fig06.png}{\linewidth}{\refstepcounter{figure}\label{fig:pr}\textbf{Figure~\thefigure:} Precision--recall curves on the survey cohort (no-skill baseline $=$ prevalence 0.067). The AUPRC ordering reverses the ROC ordering (Fig.~\ref{fig:roc}), consistent with noise at five positives.}
+
+\textbf{Operating point.} Figure~\ref{fig:confusion} and Table~\ref{tab:operating} give Youden's-$J$ performance. At threshold 0.5 the
+augmented conditions flag no positives (all probabilities $<0.5$), so precision/recall/F1 are
+0.0---a calibration phenomenon (Section 6.5), confirmed by the Brier analysis below, not evidence the
+model is uninformative. At the $J$ threshold the oracle and personalized models reach recall 0.80
+(4/5) at low precision; the baseline reaches recall 0.20 (1/5). These points are illustrative given
+five positives.
+
+\begin{center}
+{\small\refstepcounter{table}\label{tab:operating}\textbf{Table~\thetable:} Operating-point performance at the Youden's $J$ optimal threshold (survey
+cohort).}
+
+\vspace{4pt}
+{\footnotesize
+\begin{tabular}{@{}l c ccc c cccc@{}}
+\toprule
+Model & Threshold & TP & FP & FN & TN & Acc & Prec & Rec & F1 \\
+\midrule
+Baseline & 0.821 & 1 & 0 & 4 & 70 & 0.95 & 1.00 & 0.20 & 0.33 \\
+Personalized & 0.050 & 4 & 16 & 1 & 54 & 0.77 & 0.20 & 0.80 & 0.32 \\
+Oracle & 0.075 & 4 & 19 & 1 & 51 & 0.73 & 0.17 & 0.80 & 0.29 \\
+\bottomrule
+\end{tabular}}
+\end{center}
+
+\textbf{Why accuracy is not the metric to trust here.} Table~\ref{tab:operating}'s accuracy column moves in the
+opposite direction from recall across every augmented condition, and the same pattern recurs on the
+well-powered BRFSS holdout (Table~\ref{tab:accuracy}). The Baseline's high survey accuracy (0.95) is not evidence
+that it is the best model; it is evidence that it almost never predicts diabetes (1/5 positives
+found). The Personalized and Oracle conditions trade that defensive posture for higher recall (4/5
+each) and consequently more false positives, which mechanically lowers accuracy to 0.77 and 0.73. The
+same trade-off appears, more mildly, on the BRFSS holdout: accuracy falls from 0.712 (Baseline) to
+0.662 (median-imputed) even as both AUC and recall rise, before partially recovering to 0.697 under
+the fully informed Oracle. This is the expected behavior of \texttt{class\_weight="balanced"} training
+under heavy class imbalance, where the chosen decision threshold shifts toward flagging more positives
+at the cost of more false alarms; it is not evidence that the higher-recall conditions are worse
+models. Because accuracy is actively misleading in this setting, we treat it as a descriptive
+statistic only and read AUC-ROC, AUPRC, and recall (Sections 6.3--6.4) as primary throughout this
+paper.
+
+\begin{center}
+{\small\refstepcounter{table}\label{tab:accuracy}\textbf{Table~\thetable:} Accuracy versus recall across the well-powered BRFSS holdout and the
+underpowered survey cohort. In both settings accuracy decreases as recall increases from Baseline
+through Median-imputed/Personalized to Oracle---the signature of a more sensitive decision threshold
+trading false negatives for false positives under class-imbalance-aware training, not evidence that
+the higher-recall conditions are inferior models.}
+
+\vspace{4pt}
+{\small
+\begin{tabular}{@{}l l c c c@{}}
+\toprule
+Dataset & Condition & Accuracy & Recall & Precision \\
+\midrule
+BRFSS holdout ($N=50{,}736$) & Baseline (Tier-1) & 0.712 & 0.57 & 0.29 \\
+BRFSS holdout ($N=50{,}736$) & Median-imputed & 0.662 & 0.77 & 0.29 \\
+BRFSS holdout ($N=50{,}736$) & Oracle (Tier-1+2) & 0.697 & 0.76 & 0.31 \\
+\addlinespace
+Survey ($N=75$) & Baseline (Tier-1) & 0.95 & 0.20 & 1.00 \\
+Survey ($N=75$) & Median-imputed & 0.85 & 0.60 & 0.25 \\
+Survey ($N=75$) & Personalized & 0.77 & 0.80 & 0.20 \\
+Survey ($N=75$) & Oracle (Tier-1+2) & 0.73 & 0.80 & 0.17 \\
+\bottomrule
+\end{tabular}}
+
+\vspace{3pt}
+{\footnotesize\raggedright BRFSS-holdout rows use the per-arm Youden's $J$ threshold (the same convention as the survey rows) rather than the
+per-feature ablation of Tables~\ref{tab:ablation}--\ref{tab:combined}; survey rows below the double rule extend Table~\ref{tab:operating} with the
+median-imputed condition. All seven rows use Youden's $J$ computed per arm (not a fixed 0.5 threshold).\par}
+\end{center}
+
+\figblock{fig09.png}{\linewidth}{\refstepcounter{figure}\label{fig:confusion}\textbf{Figure~\thefigure:} Confusion matrices at the Youden's $J$ threshold (survey cohort). These describe the risk-prediction task and are distinct from the per-feature extraction counts in Table~\ref{tab:extraction}.}
+
+\subsection{Calibration}
+Table~\ref{tab:brier} reports Brier scores before and after Platt scaling, and Figure~\ref{fig:calibration} the reliability diagram.
+The Platt (sigmoid) calibrators were fit on a 5{,}000-row sample of the BRFSS \emph{training} split
+(seed 42), not on the 75 survey points, so they do not overfit the five survey positives; but they are
+therefore calibrated to the 15.8\% training prevalence and applied at the survey's 6.7\% prevalence, a
+mismatch that itself drives the reliability-diagram deviation. Because no recalibration was fit to the
+survey's deployment prevalence, the calibrated Brier scores are not a basis for any \emph{comparative}
+claim among arms; we use them only for the narrow point below.
+The personalized model has the best raw Brier score (0.0581); the baseline's improves most under
+recalibration ($0.0689 \to 0.0553$), consistent with its raw probabilities being the most
+miscalibrated. Interpretation, stated carefully: AUC-ROC is unchanged by Platt scaling for all three
+models (Table~\ref{tab:brier}). This is expected by construction---Platt scaling is a monotonic transform and AUC
+depends only on rank order---so the invariance is automatic and is not itself evidence that the
+discrimination differences are real. What the Brier results do support is the narrower point that the
+threshold-0.5 metric collapse in Section 6.4 is a calibration/operating-point artifact (the optimal
+threshold is $\approx 0.073$, not 0.5), rather than a sign that the augmented models carry no rank
+information.
+
+\begin{center}
+{\small\refstepcounter{table}\label{tab:brier}\textbf{Table~\thetable:} Brier scores (lower is better) before/after Platt scaling, and AUC
+before/after. AUC is invariant under Platt scaling by construction (monotonic transform).}
+
+\vspace{4pt}
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+Model & Brier (raw) & Brier (Platt) & AUC (raw) & AUC (Platt) \\
+\midrule
+Baseline & 0.0689 & 0.0553 ($-0.0137$) & 0.5243 & 0.5243 \\
+Personalized & 0.0581 & 0.0660 ($+0.0079$) & 0.8014 & 0.8014 \\
+Oracle & 0.0624 & 0.0676 ($+0.0052$) & 0.7814 & 0.7814 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\figblock{fig11.png}{\linewidth}{\refstepcounter{figure}\label{fig:calibration}\textbf{Figure~\thefigure:} Reliability diagram on the survey cohort ($N=75$); deviations from the diagonal reflect the training/test prevalence shift ($15.8\% \to 6.7\%$).}
+
+% ===================== 7 DISCUSSION =====================
+\section{Discussion}
+
+\textbf{The two-model extraction benchmark is the usable finding.} With paired self-report and free
+text from the same people, we can say concretely when an LLM recovers a structured clinical variable
+from prose, and how much that depends on the model. Explicitly stated binary conditions (cholesterol)
+are recoverable by both extractors (better by GPT-4o, $F_1\ 0.33 \to 0.67$). Numeric symptom-day counts
+appear partly recovered by a frontier model (GPT-4o: mental $r = 0.28$; physical $r = 0.18$), but a
+profile-only baseline dissolves this: predicting the same counts from the Tier-1 intake profile with no
+free text matches GPT-4o on mental health ($r = 0.25$) and \emph{beats} it on physical health
+($r = 0.44$ vs.\ $0.18$; Section 6.1.1). The numeric ``recovery'' is therefore profile-based inference,
+not text reading, and we do not count it as an extraction success. Rare events (base rate 1--2, untestable here)
+and socioeconomic items (income $r \approx 0.03$ even for GPT-4o) are missed by both. The aggregate
+diagnostic tracks this: for Llama-3 the extracted vectors are, on average, no closer to truth than
+median imputation (50.7\%; median-control $p = 0.278$), whereas for GPT-4o they are closer for 69.3\%
+of participants ($p = 0.073$, still underpowered). For a future builder, this says which variables to
+route through free-text extraction (verbalization-friendly, and only with a capable model) and which
+to collect structurally regardless of model.
+
+\textbf{The powered ablation is what keeps the paper honest.} On the large BRFSS holdout the
+extended-history features add a real but modest $+0.073$ AUC collectively (each adds $\leq 0.008$
+individually, and several hurt). This both establishes that the clinical-history features carry
+genuine signal and bounds its size: the survey's $+0.277$ is roughly fourfold larger and is therefore
+an inflated, underpowered estimate, not a discovery. The 0.719 holdout baseline also confirms that the
+survey's near-chance baseline is a property of the small, young, lean cohort rather than the feature
+set, exactly as the literature (Xie et al., 2019; Muhammad et al., 2025) would predict.
+
+\textbf{The central tension, made precise.} The Tier-2 features split into ``predictive but hard to
+extract'' (household income is the single largest individual contributor yet is barely recoverable
+from text, $r = 0.03$ for GPT-4o) and ``predictive and extractable'' (high cholesterol is a top contributor and
+the best-extracted binary feature). A deployable pipeline should therefore route only
+verbalization-friendly, individually useful features (cholesterol) through free-text extraction, and
+collect numeric and socioeconomic items structurally. Table~\ref{tab:routing} crosses predictive importance (BRFSS
+ablation) with extractability (GPT-4o, the stronger extractor) to make this routing concrete.
+
+\begin{center}
+{\small\refstepcounter{table}\label{tab:routing}\textbf{Table~\thetable:} Design-routing table---which Tier-2 features are candidates for free-text
+extraction vs.\ structured collection. Predictive importance from the BRFSS ablation (Table~\ref{tab:ablation});
+extractability from the two-model benchmark (Table~\ref{tab:twomodel}), where ``extractable from free
+text'' means the LLM \emph{beats the profile-only baseline} (Section 6.1.1), not merely a nonzero $F_1$.
+The importance axis is by $\Delta$AUC point-estimate magnitude (Table~\ref{tab:ablation}), not
+significance---Education ($+0.0031$) and PhysHlth ($+0.0023$) are individually non-significant.}
+
+\vspace{4pt}
+{\footnotesize
+\begin{tabular}{@{}>{\RaggedRight\arraybackslash}p{0.24\linewidth} >{\RaggedRight\arraybackslash}p{0.32\linewidth} >{\RaggedRight\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+ & \textbf{Reads from free text (beats profile-only)} & \textbf{Not read from text (profile-recoverable or unrecoverable)} \\
+\midrule
+\textbf{High predictive importance (SHAP/ablation)} & HighChol & Income; Education; MentHlth; PhysHlth \\
+\addlinespace
+\textbf{Low predictive importance} & CholCheck & AnyHealthcare (majority-class default); DiffWalk (fragile, $n_{\text{pos}}=3$); Stroke; HeartDiseaseorAttack; NoDocbcCost \\
+\bottomrule
+\end{tabular}}
+
+\vspace{3pt}
+{\footnotesize\raggedright The actionable cell is top-right: \emph{Income is the single most
+predictive Tier-2 feature ($\Delta$AUC $+0.008$) yet is essentially unextractable from prose
+($r \approx 0.03$)}---it must be collected structurally, as must the symptom-day counts (MentHlth,
+PhysHlth), which look extractable but are profile-recoverable (Section 6.1.1). The only
+high-importance, genuinely text-read feature is high cholesterol; it is the single clear
+free-text-extraction candidate.\par}
+\end{center}
+
+\textbf{An earlier, more open-ended extraction strategy was tried and abandoned.} Before converging
+on the fixed, BRFSS-encoded Tier-2 schema used throughout this paper, we piloted a more open-ended
+approach in which the LLM was asked to generate its own free-form follow-up features directly from a
+sampled subset of BRFSS rows, rather than filling a fixed 11-feature template. This produced a very
+high-dimensional but extremely sparse representation---thousands of LLM-invented columns, the large
+majority empty for any given row---which is not a usable input to a fixed-architecture classifier and
+is not directly comparable to the paired-ground-truth evaluation of Section 6.1. Crucially, this
+prototype was scored \emph{in-sample}---on the same sampled BRFSS rows used to fit it, with no
+held-out test---an evaluation that, if anything, \emph{inflates} apparent performance. Even so, the
+open-ended augmentation failed to separate from baseline (all conditions fell within roughly a 0.01
+AUC band) and did not outperform even the constant median-imputation control. That a
+favorable-by-construction evaluation still showed no benefit is precisely why we abandoned the
+approach in favor of the fixed Tier-2 schema---a small set of pre-specified, clinically meaningful
+targets---rather than asking the LLM to invent its own feature space. Because the evaluation is
+in-sample, its numbers are not comparable to the paired-ground-truth, held-out design used in the rest
+of the paper; we therefore report it only qualitatively, as the negative-result lesson that motivated
+the fixed schema. This is consistent with the per-feature benchmark of Section 6.1, where free-text
+extraction is reliable only for a narrow, predictable set of verbalization-friendly features.
+
+\textbf{The single-pass pipeline is feasible.} End to end---attribution, question generation, extraction to a
+machine-readable vector---the pipeline runs without a clinician and is explainable by construction. We emphasize this was evaluated as a \emph{simulated single-pass} pipeline (participants answered pre-generated questions; no live ask$\to$answer$\to$re-rank loop was run).
+That is a feasibility demonstration at the prototype level, independent of the (small) prediction
+effect.
+
+The defensible strengths of this study are a working multi-component pipeline, a prospectively
+collected and properly anonymized paired dataset, a per-feature extraction benchmark validated
+against paired ground truth, and a powered ablation that correctly bounds the headline number. A
+clean pilot that states what is and is not supported is a stronger foundation for subsequent work
+than an overstated result.
+
+% ===================== 8 LIMITATIONS =====================
+\section{Limitations}
+\begin{enumerate}[leftmargin=1.6em,itemsep=4pt,topsep=2pt]
+\item \textbf{Underpowered survey evaluation.} Five positive cases; no discrimination difference on
+the survey is statistically supportable, and none is claimed. A powered follow-up needs $N \geq 300$
+with $\geq 30$ positives.
+\item \textbf{Aggregate extraction is weak (model-dependent).} For Llama-3-8B the extracted vectors are
+on average no closer to truth than median imputation (50.7\%), and the median-imputation control finds
+no statistically detectable patient-specific gain over a constant vector (Personalized vs.\ median
+$p = 0.278$). GPT-4o improves this (69.3\% closer-than-median; $p = 0.073$) but the gain remains
+underpowered (five positives) and is not significant; we therefore claim no demonstrated aggregate
+patient-specific gain for either model, while noting the frontier model is markedly closer.
+\item \textbf{Coverage--verbalization--extraction confound.} The per-feature benchmark conflates three
+things: whether the question elicited the topic, whether the participant verbalized it, and whether
+the LLM extracted it. For features participants almost never state in free text---income, education,
+the cost barrier, and the rare conditions (each present in $0$--$3\%$ of answers; Section 6.1)---a low
+score is largely ``nothing to extract,'' i.e.\ an elicitation / question-coverage limitation rather
+than a pure extraction-model failure. Only difficulty walking (relevant content in 25/75 answers, yet
+unrecovered) is a clear extraction failure. The numbers should be read accordingly.
+\item \textbf{Self-report as ground truth (and its noise).} Both the structured ``ground truth'' and
+the free text come from the same participant in the same session, so a disagreement conflates
+extraction error with participant inconsistency or simple non-restatement (a person who reports high
+cholesterol on the form need not repeat it in prose). ``Ground truth'' here means structured
+self-report, not clinically verified truth---and it is measurably noisy: 6.7\% of participants have
+implausible structured BMI (Section~4), evidence that intake lacked range validation. Because
+MentHlth/PhysHlth are also free-numeric entries, part of Llama-3's $r \approx 0$ on symptom-day counts
+may reflect noisy targets rather than extraction failure alone (the four flagged participants attenuate
+rather than inflate the correlations: excluding them raises GPT-4o's MentHlth $r$ $0.28 \to 0.36$ and
+PhysHlth $0.18 \to 0.24$).
+\item \textbf{Profile-only control (addressed).} The obvious threat to the extraction claim---that the
+LLM ``extracts'' features it is in fact inferring from the Tier-1 intake profile (Appendix~C
+instruction~3)---is now tested directly with a profile-only baseline (Section~6.1.1). The verdict:
+free-text reading adds genuine value for exactly two verbalized binary conditions that clear both the
+profile-only control and the base-rate-default check (high cholesterol $+0.14$; cholesterol-check
+$+0.38$, which discriminates rather than defaulting). The apparent AnyHealthcare gain ($+0.60$) is
+\emph{not} reading---it contrasts two opposite degenerate defaults (the LLM predicts ``coverage'' for
+74/75; the balanced profile-only predictor predicts the reverse)---and DiffWalk turns on one of three
+positives. GPT-4o's numeric symptom-count ``recovery'' also does \emph{not} survive: it barely exceeds
+(mental, $+0.03$) or is beaten by (physical, profile $0.44$ vs.\ LLM $0.18$) a text-free profile
+predictor. Claims of numeric-count and coverage extraction are withdrawn accordingly. A keyword baseline
+confirms the LLM also beats literal matching, but the profile-only control is the binding one.
+\item \textbf{Cohort--task mismatch (first-order validity threat).} The model's two dominant predictors (BMI and Age) carry 54.0\% of total impurity importance in the Tier-1 baseline model ($f_B$: BMI 0.329, Age 0.211; \texttt{outputs/fB\_impurity\_importances.json}), yet the positive and negative subgroups do not differ significantly in either feature (BMI 22.3 vs.\ 23.5, Mann--Whitney $p = 0.87$; Age band 5.6 vs.\ 3.0, $p = 0.18$). The cohort is also far younger and leaner than the BRFSS training population (BMI 23.4 vs.\ 28.4; age band 3.2 vs.\ 8.0). This makes the survey a near-adversarial test set for this model class, which explains the near-chance baseline. One positive's recorded BMI of 10.0 is physiologically implausible and likely a data-entry error; a leave-one-out sensitivity analysis excluding it leaves all conclusions intact (Personalized-GPT4o AUC $0.839 \to 0.827$, Personalized-Llama3 $0.801 \to 0.789$; ordering preserved, the personalized-vs-baseline gap widens slightly), so we retain the full $N = 75$ as the primary analysis.
+\item \textbf{Simulated questioning; SHAP-guidance unvalidated.} Participants gave real free-text answers, but the live conversational loop was not evaluated (simulated single-pass). The SHAP-guided question selection was not compared against alternative question-selection strategies; the SHAP-guidance mechanism therefore remains a design choice rather than a validated contribution of this study.
+\item \textbf{Model coverage.} Two extractors were benchmarked (Llama-3-8B via Ollama and GPT-4o; Section 6.1.1); the extraction profile is model-dependent (Section 6.1.1), and the specific numbers may not generalize to all model families.
+\item \textbf{No formal ethics review.} The study was not IRB-reviewed; consent and anonymization are
+documented (Section 4.4).
+\item \textbf{Single split; no test-side cross-validation.} Infeasible at five positives.
+\end{enumerate}
+
+% ===================== 9 CONCLUSION =====================
+\section{Conclusion}
+We presented a simulated single-pass, explainable screening pipeline that uses SHAP attributions to choose
+follow-up questions, an LLM to ask them, and an LLM to extract structured clinical features from
+free-text answers, evaluated on a prospective cohort with paired structured and free-text responses.
+The contribution is the pipeline plus a per-feature validation of LLM extraction against participant
+ground truth, tested against a profile-only baseline that isolates free-text reading from intake-profile
+inference. Extraction genuinely reads two verbalized binary conditions (high cholesterol and cholesterol-check,
+which beat the profile-only baseline while genuinely discriminating; the AnyHealthcare gain is a
+majority-class-default artifact, not reading), but the apparent numeric
+symptom-count recovery does \emph{not} survive that control (GPT-4o mental-health $r = 0.28$ vs.\
+profile-only $0.25$; physical-health $r = 0.18$ vs.\ profile-only $0.44$), so we do not claim numeric
+counts are read from text; rarely volunteered and socioeconomic items are unreliable across both models. In aggregate, the median-imputed control shows no statistically detectable patient-specific
+gain for Llama-3 (Personalized vs.\ median $p = 0.278$) and a suggestive-but-underpowered gain for
+GPT-4o ($p = 0.073$). A
+powered ablation on the BRFSS holdout shows the extended-history features add real but modest
+discrimination ($+0.073$ AUC combined; $\leq 0.008$ individually), which reframes the much larger
+apparent improvement on the 75-person survey ($+0.277$) as an inflated, underpowered estimate; we
+explicitly withdraw any claim that extracted features outperform ground-truth features. These findings
+motivate an adequately powered prospective study with a live conversational interface, recalibration
+for the deployment prevalence, structured collection of numeric/socioeconomic items, and a
+hosted-versus-local LLM comparison. Across two extractors, the extraction profile was model-dependent: GPT-4o materially improved recovery of numeric symptom counts and common binary conditions over Llama-3-8B (Section 6.1.1), so the negative extraction result is best read as largely model-limited rather than fundamental, with residual failures concentrated in rare events and non-verbalized socioeconomic variables.
+
+% ===================== APPENDICES =====================
+\appendix
+\section{Metric definitions}
+Accuracy, precision, recall, and $F_1$ are as in Section 5. AUC-ROC integrates the true-positive rate
+against the false-positive rate; AUPRC integrates precision against recall and has a no-skill baseline
+equal to the positive prevalence ($\approx 0.067$). Youden's $J = \text{sensitivity} +
+\text{specificity} - 1$. The Brier score is the mean squared difference between predicted probability
+and outcome. Because Platt scaling is a monotonic transform, it leaves AUC-ROC and AUPRC unchanged and
+affects only calibration metrics such as the Brier score (Section 6.5).
+
+\section{Hyperparameters and reproducibility checklist}
+Model (both $f_B$ and $f_A$):
+\begin{quote}\ttfamily\footnotesize\noindent
+RandomForestClassifier(n\_estimators=200, class\_weight="balanced",\\
+random\_state=42, n\_jobs=-1)
+\end{quote}
+LLMs: Llama-3-8B (\texttt{llama3:8b-instruct}) via Ollama and GPT-4o, both at temperature 0.2 with
+identical JSON-delimited prompt and parser, training-median fallback. Split: stratified 80/20, seed 42;
+training rows $= 202{,}944$. Scripts: \texttt{fair\_comparison.py}, \texttt{gpt4\_extraction.py},
+\texttt{verify\_paper\_numbers.py}, \texttt{analysis\_supplement.py}, \texttt{benchmark\_two\_model.py},
+\texttt{verify\_phase345.py}.
+
+Checklist: code released $\square$ (awaiting OSF/Zenodo deposit before submission)\quad exact LLM
+prompt released (Appendix C) $\checkmark$\quad extracted-feature outputs released (both extractors)
+$\checkmark$\quad two-model extraction outputs released (Llama-3 + GPT-4o, all 75) $\checkmark$\quad
+per-participant probabilities released (all 75, all conditions) $\checkmark$\quad dataset access
+described (Section 4) $\checkmark$\quad environment pinned (\texttt{requirements.txt}; Python 3.13.4)
+$\checkmark$\quad seeds reported (42) $\checkmark$\quad ethics/consent statement (Section 4.4)
+$\checkmark$.
+
+\section{LLM extraction prompt (verbatim)}
+The following is the prompt sent to Llama 3 for each participant, with \texttt{\{...\}} blocks filled
+at runtime. Unicode separators and arrows in the original are rendered here in ASCII for typesetting;
+wording is unchanged.
+
+{\small
+\begin{verbatim}
+You are a clinical NLP system that extracts structured health features from
+patient-provided free-text survey responses.
+
+A diabetes risk screening participant completed a basic intake form (Tier 1 data below)
+and provided free-text answers to personalized follow-up questions. Your task is to
+extract structured BRFSS-encoded Tier 2 feature values from those answers.
+-------------------------------------------------------------------------
+PARTICIPANT TIER 1 PROFILE (structured intake):
+{JSON dump of the 10 Tier 1 feature values}
+BASELINE DIABETES RISK PROBABILITY: {float, e.g. 0.312}
+TOP SHAP DRIVERS (features most influencing the baseline risk score):
+{e.g. "GenHlth +0.142; BMI +0.098; Age +0.071; HighBP +0.055; PhysActivity -0.031"}
+-------------------------------------------------------------------------
+PARTICIPANT FREE-TEXT ANSWERS TO PERSONALIZED FOLLOW-UP QUESTIONS:
+Answer 1: {q1 text}
+Answer 2: {q2 text}
+Answer 3: {q3 text}
+Answer 4: {q4 text}
+Answer 5: {q5 text}
+-------------------------------------------------------------------------
+TIER 2 FEATURES TO EXTRACT (output integer values matching BRFSS encoding):
+HighChol: binary 0 = no high cholesterol, 1 = high cholesterol
+CholCheck: binary 0 = no cholesterol check in past 5 years, 1 = had check
+Stroke: binary 0 = never had stroke, 1 = have had stroke
+HeartDiseaseorAttack: binary 0 = no coronary heart disease / heart attack, 1 = yes
+AnyHealthcare: binary 0 = no health insurance / coverage, 1 = has coverage
+NoDocbcCost: binary 0 = could see doctor when needed, 1 = could not due to cost
+MentHlth: integer 0-30: days in past 30 days mental health was not good
+PhysHlth: integer 0-30: days in past 30 days physical health was not good
+DiffWalk: binary 0 = no serious difficulty walking / climbing stairs, 1 = yes
+Education: integer 1-6 (1=no school, 2=grades 1-8, 3=grades 9-11,
+4=grade 12/GED, 5=some college, 6=college graduate)
+Income: integer 1-8 (1=<$10k, 2=$10-15k, 3=$15-20k, 4=$20-25k,
+5=$25-35k, 6=$35-50k, 7=$50-75k, 8=>$75k)
+-------------------------------------------------------------------------
+INSTRUCTIONS:
+1. Read the free-text answers carefully for any direct or implied information about
+   each Tier 2 feature.
+2. If a feature is explicitly mentioned (e.g. "I have high cholesterol",
+   "my cholesterol was 200"), use that information directly.
+3. If a feature is not mentioned, infer the most clinically plausible value from the
+   participant's overall Tier 1 profile and any contextual clues in their answers.
+4. All output values must be integers matching the BRFSS encoding above.
+
+Output ONLY the JSON object between the delimiters, with no additional text:
+JSON_START
+{
+  "HighChol": <integer>,
+  "CholCheck": <integer>,
+  "Stroke": <integer>,
+  "HeartDiseaseorAttack": <integer>,
+  "AnyHealthcare": <integer>,
+  "NoDocbcCost": <integer>,
+  "MentHlth": <integer 0-30>,
+  "PhysHlth": <integer 0-30>,
+  "DiffWalk": <integer>,
+  "Education": <integer 1-6>,
+  "Income": <integer 1-8>
+}
+JSON_END
+\end{verbatim}
+}
+
+Model: \texttt{llama3} via Ollama (\texttt{http://localhost:11434/v1/}); temperature 0.2. Parsing: a
+primary regex extracts the block between \texttt{JSON\_START} and \texttt{JSON\_END}; on failure a
+secondary regex captures any bare JSON object; if both fail, training-set medians substitute for the
+failed features (2/75 participants).
+
+\section{Extraction-evaluation details}
+Full per-feature confusion counts for the extraction task are in Table~\ref{tab:extraction}. Degenerate (majority-class)
+predictors with zero recovered positives: Stroke, HeartDiseaseorAttack, DiffWalk, NoDocbcCost.
+High-$F_1$ feature driven by a majority-positive class rather than genuine skill: AnyHealthcare
+(defaults to ``yes,'' 29 FP). CholCheck, though also majority-positive, discriminates genuinely
+(recall 0.47, precision 0.78; Section~6.1.1) rather than defaulting. HighChol is the only binary
+feature with a reasonably balanced base rate (13/75).
+
+\section{BRFSS Tier-2 ablation protocol}
+Holdout: the 20\% stratified BRFSS test split ($N = 50{,}736$; 7,995 positives). Procedure: train
+Tier-1-only ($f_B$, AUC 0.7188 [0.7128, 0.7248]), then (i) for each Tier-2 feature train
+Tier-1$+$that feature (Table~\ref{tab:ablation}) and (ii) train Tier-1$+$all 11 Tier-2 features, which gives AUC 0.7919
+[0.7870, 0.7968] (combined $\Delta$AUC $=+0.073$; Table~\ref{tab:combined}). All intervals are bootstrap 95\% CIs.
+
+\section{Power / detectable-effect analysis}
+A label-permutation test on the personalized$-$baseline AUC gap (10,000 permutations) gave observed
+$\Delta$AUC $=0.277$, null mean $\approx 0$, null SD 0.137, two-tailed $p = 0.041$. The minimum
+$\Delta$AUC detectable at 80\% power for this cohort size is $\approx 0.175$ (at 95\% power, $\approx
+0.267$). A separate paired exchangeability permutation test on the personalized$-$median gap---the cleaner test of whether
+extraction adds patient-specific information beyond a constant vector (Section 6.2)---gave
+$\Delta$AUC $=0.106$, two-tailed $p = 0.278$ (a clean null). Under a single common method both gaps agree in direction and significance: the exchangeability permutation gives $p = 0.183$ (baseline) and $p = 0.278$ (median), whereas label permutation gives $p = 0.041$ and $p = 0.390$ respectively, so the baseline-gap significance is method-dependent and we do not rely on it. As discussed in Section 6.4, the
+borderline baseline-gap result is not treated as evidence of a real effect: it concerns the one metric
+favorable to the hypothesis, is measured against an anomalously weak baseline, is contradicted by the
+AUPRC ordering and McNemar's test, and is inconsistent with the powered ablation (Table~\ref{tab:ablation}), which
+shows the true per-feature effect is small. The study remains underpowered for effects of the
+magnitude the ablation indicates ($\Delta$AUC $<0.01$).
+
+\section{Ethics and consent documentation}
+See Section 4.4. Summary: independent project, not IRB-reviewed (stated plainly); voluntary
+participation; consent screen with two affirmative checkboxes (age $\geq 18$; agree to participate)
+and the option to exit without submitting; age eligibility enforced by Prolific prescreening and
+self-confirmation; anonymous collection keyed only by a random UUID with no personally identifying
+information (no name, email, IP address, or Prolific worker ID); HTTPS transport; private,
+access-controlled storage with server-side credentials.
+%TODO-HUMAN: confirm target-venue ethics/exemption requirement and Prolific age screening (no minors enrolled) before submission.
+
+\newpage
+\section{Random-forest impurity importance (supplementary)}\label{app:impurity}
+Impurity importance is biased toward high-cardinality features and should be read alongside the
+SHAP ranking (Fig.~\ref{fig:shap}), which we foreground in the main text.
+
+\figblock{fig03.png}{\linewidth}{\refstepcounter{figure}\label{fig:impurity}\textbf{Figure~\thefigure:} Random-forest impurity importance for the Oracle model (BRFSS, $N=202{,}944$). Continuous Tier-2
+features rank high partly because of impurity importance's known bias toward high-cardinality
+features; the SHAP ranking (Fig.~\ref{fig:shap}) is the more reliable attribution.}
+
+\newpage
+% ===================== REFERENCES =====================
+\section*{References}
+\raggedright
+\begin{list}{}{\setlength{\leftmargin}{1.4em}\setlength{\itemindent}{-1.4em}\setlength{\itemsep}{4pt}}
+\item Agrawal, M., Hegselmann, S., Lang, H., Kim, Y., \& Sontag, D. (2022). Large language models are
+few-shot clinical information extractors. In \textit{Proc.\ 2022 Conference on Empirical Methods in
+Natural Language Processing (EMNLP)}, 1998--2022. DOI: 10.18653/v1/2022.emnlp-main.130.
+arXiv:2205.12689.
+\item Breiman, L. (2001). Random Forests. \textit{Machine Learning}, 45(1), 5--32.
+\item Centers for Disease Control and Prevention (2015). \textit{Behavioral Risk Factor Surveillance
+System (BRFSS) 2015}. U.S.\ Department of Health and Human Services. We use the derived public release: Teboul, A.\ (2021). \textit{Diabetes Health Indicators Dataset} (BRFSS 2015), file \texttt{diabetes\_012\_health\_indicators\_BRFSS2015.csv} (253{,}680 rows). Kaggle. \url{https://www.kaggle.com/datasets/alexteboul/diabetes-health-indicators-dataset}.
+\item Cella, D., Riley, W., Stone, A., et al.\ (2010). The Patient-Reported Outcomes Measurement
+Information System (PROMIS) developed and tested its first wave of adult self-reported health outcome
+item banks: 2005--2008. \textit{Journal of Clinical Epidemiology}, 63(11), 1179--1194.
+\item Grattafiori, A., et al.\ (Meta AI) (2024). The Llama 3 Herd of Models. arXiv:2407.21783. The bare \texttt{llama3} Ollama tag used here resolves to the 8B instruction-tuned variant (\texttt{llama3:8b-instruct}, 8.03B parameters, Q4\_0 quantization).
+\item Gu, B., Shao, V., Liao, Z., et al.\ (2025). Scalable information extraction from free text
+electronic health records using large language models. \textit{BMC Medical Research Methodology},
+25(1), 23. \url{https://doi.org/10.1186/s12874-025-02470-z}
+\item Guevara, M., Chen, S., Thomas, S., et al.\ (2024). Large language models to identify social
+determinants of health in electronic health records. \textit{npj Digital Medicine}, 7(1), 6.
+\url{https://doi.org/10.1038/s41746-023-00970-0}
+\item Le Guellec, B., Lef\`evre, A., Geay, C., et al.\ (2024). Performance of an open-source large
+language model in extracting information from free-text radiology reports. \textit{Radiology:
+Artificial Intelligence}, 6(4), e230364. \url{https://doi.org/10.1148/ryai.230364}
+\item Lundberg, S. M., \& Lee, S.-I. (2017). A Unified Approach to Interpreting Model Predictions. In
+\textit{Advances in Neural Information Processing Systems (NeurIPS)}.
+\item Lundberg, S. M., Erion, G., Chen, H., et al.\ (2020). From local explanations to global
+understanding with explainable AI for trees. \textit{Nature Machine Intelligence}, 2(1), 56--67.
+\item Muhammad, M.~A., Sani, J., \& Ahmed, M.~M. (2025). Exploring Explainable Machine Learning for Predicting and Interpreting Self-Reported Diabetes among Tennessee Adults: Insights from the 2023 Behavioral Risk Factor Surveillance System (BRFSS). \textit{Journal of Primary Care \& Community Health}, 16, 21501319251400546. \url{https://doi.org/10.1177/21501319251400546} (PMC12669510).
+\item Pedregosa, F., Varoquaux, G., Gramfort, A., et al.\ (2011). Scikit-learn: Machine Learning in
+Python. \textit{Journal of Machine Learning Research}, 12, 2825--2830.
+\item Saito, T., \& Rehmsmeier, M. (2015). The Precision-Recall Plot Is More Informative than the ROC
+Plot When Evaluating Binary Classifiers on Imbalanced Datasets. \textit{PLOS ONE}, 10(3), e0118432.
+\item Xie, Z., Nikolayeva, O., Luo, J., \& Li, D. (2019). Building Risk Prediction Models for Type 2
+Diabetes Using Machine Learning Techniques. \textit{Preventing Chronic Disease}, 16, E130. \url{https://doi.org/10.5888/pcd16.190109}
+\end{list}
+\justifying
+
+\end{document}

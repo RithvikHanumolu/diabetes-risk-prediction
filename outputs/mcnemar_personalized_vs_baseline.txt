@@ -1,0 +1,10 @@
+McNemar's test on paired threshold decisions (survey cohort, N=75, 5 positives)
+Convention: sklearn .predict() default 0.5 threshold; correctness-based discordance,
+chi2=(|b-c|-1)^2/(b+c), reproduced from fair_comparison.py:mcnemar_test().
+Inputs: reviewer_response_outputs/per_participant_probabilities_ALL75.csv
+
+Baseline vs Personalised:  b=1 c=2  chi2=0.0000  p=1.0000
+Oracle   vs Personalised:  b=0 c=0  chi2=0.0000  p=1.0000
+
+At threshold 0.5 the augmented arms flag no positives; baseline flags only the single
+0.821 case. Both comparisons are non-significant (chi2=0, p=1.0), matching the paper.

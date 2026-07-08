@@ -1,0 +1,12 @@
+feature,delta_auc_brfss,predictive(+ΔAUC),gpt4o_extractable,base_rate
+HighChol,0.0069,True,True,13
+CholCheck,0.0001,True,True,45
+Stroke,-0.0021,False,untestable(base<5),2
+HeartDiseaseorAttack,-0.0028,False,untestable(base<5),1
+AnyHealthcare,-0.0015,False,True,45
+NoDocbcCost,-0.0025,False,False,16
+MentHlth,0.0044,True,True,61
+PhysHlth,0.0023,True,False,58
+DiffWalk,-0.0066,False,untestable(base<5),3
+Education,0.0031,True,False,75
+Income,0.0083,True,False,75

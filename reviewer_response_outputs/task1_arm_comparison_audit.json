@@ -1,0 +1,21 @@
+{
+  "group_column_in_cleaned_csv": false,
+  "group_column_in_results_csv": false,
+  "files_checked": [
+    "/Users/rithvikhanumolu/Downloads/cleaned_diabetes_survey.csv",
+    "survey_comparison_results.csv",
+    "brier_calibration_results.csv",
+    "vector_distance_results.csv",
+    "tier2_ablation_results.csv",
+    "power_analysis_results.csv"
+  ],
+  "verdict": "ARM ASSIGNMENT NOT RECOVERABLE from available data files",
+  "implication": "The 'group' column was present in the raw Streamlit app output (Diabetes_Survey Google Sheet) but was stripped when the data was cleaned/exported. The cleaned_diabetes_survey.csv has no group assignment. An inference heuristic based on free-text content is not authoritative and cannot substitute for the recorded arm label. The LLM vs RANDOM arm comparison CANNOT be run on available data. All 'SHAP-guided questioning' claims in the manuscript must be reframed.",
+  "claims_to_reframe": [
+    "Title: 'SHAP-Guided LLM Questioning' \u2192 remove 'SHAP-Guided' or qualify",
+    "Abstract: any sentence implying SHAP-selection improves outcomes",
+    "Section 3.3 (SHAP-to-question selection rule): reframe as design description, not validated method",
+    "Section 5.2: SHAP driver analysis should not imply demonstrated benefit over random selection",
+    "All occurrences of 'personalized questioning' implying SHAP adds value over random"
+  ]
+}

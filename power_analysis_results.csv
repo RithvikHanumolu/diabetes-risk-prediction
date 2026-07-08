@@ -1,0 +1,2 @@
+observed_delta_auc,permutation_p_value,null_sd,detectable_80pct_power,critical_value_alpha05,n_permutations
+0.27714285714285725,0.0407,0.13645176007562046,0.17493115641694543,0.26571428571428574,10000

@@ -1,0 +1,139 @@
+{
+  "model": "gpt-4o",
+  "temperature": 0,
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "n_records": 75,
+  "metric_stability": {
+    "parse_ok": {
+      "mean": 75.0,
+      "sd": 0.0,
+      "min": 75.0,
+      "max": 75.0
+    },
+    "HighChol_f1": {
+      "mean": 0.7273,
+      "sd": 0.0,
+      "min": 0.7273,
+      "max": 0.7273
+    },
+    "HighChol_recall": {
+      "mean": 0.6154,
+      "sd": 0.0,
+      "min": 0.6154,
+      "max": 0.6154
+    },
+    "CholCheck_f1": {
+      "mean": 0.7594,
+      "sd": 0.0035,
+      "min": 0.7556,
+      "max": 0.764
+    },
+    "CholCheck_recall": {
+      "mean": 0.7482,
+      "sd": 0.0105,
+      "min": 0.7333,
+      "max": 0.7556
+    },
+    "Stroke_f1": {
+      "mean": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "Stroke_recall": {
+      "mean": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "HeartDiseaseorAttack_f1": {
+      "mean": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "HeartDiseaseorAttack_recall": {
+      "mean": 0.0,
+      "sd": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "AnyHealthcare_f1": {
+      "mean": 0.7563,
+      "sd": 0.0,
+      "min": 0.7563,
+      "max": 0.7563
+    },
+    "AnyHealthcare_recall": {
+      "mean": 1.0,
+      "sd": 0.0,
+      "min": 1.0,
+      "max": 1.0
+    },
+    "NoDocbcCost_f1": {
+      "mean": 0.1176,
+      "sd": 0.0,
+      "min": 0.1176,
+      "max": 0.1176
+    },
+    "NoDocbcCost_recall": {
+      "mean": 0.0625,
+      "sd": 0.0,
+      "min": 0.0625,
+      "max": 0.0625
+    },
+    "MentHlth_r": {
+      "mean": 0.2606,
+      "sd": 0.0752,
+      "min": 0.1796,
+      "max": 0.3608
+    },
+    "PhysHlth_r": {
+      "mean": 0.2352,
+      "sd": 0.0035,
+      "min": 0.2302,
+      "max": 0.2377
+    },
+    "DiffWalk_f1": {
+      "mean": 0.3333,
+      "sd": 0.2357,
+      "min": 0.0,
+      "max": 0.5
+    },
+    "DiffWalk_recall": {
+      "mean": 0.2222,
+      "sd": 0.1571,
+      "min": 0.0,
+      "max": 0.3333
+    },
+    "Education_r": {
+      "mean": -0.0192,
+      "sd": 0.0608,
+      "min": -0.0645,
+      "max": 0.0668
+    },
+    "Income_r": {
+      "mean": 0.2282,
+      "sd": 0.0527,
+      "min": 0.1559,
+      "max": 0.2798
+    }
+  },
+  "per_feature_exact_agreement_across_seeds": {
+    "HighChol": 1.0,
+    "CholCheck": 0.9333,
+    "Stroke": 1.0,
+    "HeartDiseaseorAttack": 1.0,
+    "AnyHealthcare": 1.0,
+    "NoDocbcCost": 1.0,
+    "MentHlth": 0.96,
+    "PhysHlth": 0.9867,
+    "DiffWalk": 0.9867,
+    "Education": 0.8267,
+    "Income": 0.7467
+  }
+}

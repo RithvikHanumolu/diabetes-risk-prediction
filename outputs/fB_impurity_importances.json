@@ -1,0 +1,43 @@
+{
+  "model_fB_tier1_baseline": {
+    "features": [
+      "HighBP",
+      "BMI",
+      "Smoker",
+      "PhysActivity",
+      "Fruits",
+      "Veggies",
+      "HvyAlcoholConsump",
+      "GenHlth",
+      "Sex",
+      "Age"
+    ],
+    "impurity_importances": {
+      "HighBP": 0.1286,
+      "BMI": 0.329,
+      "Smoker": 0.0266,
+      "PhysActivity": 0.0245,
+      "Fruits": 0.0296,
+      "Veggies": 0.025,
+      "HvyAlcoholConsump": 0.0134,
+      "GenHlth": 0.1859,
+      "Sex": 0.0263,
+      "Age": 0.2111
+    },
+    "BMI": 0.329,
+    "Age": 0.2111,
+    "BMI_plus_Age_share_pct": 54.0
+  },
+  "model_fA_oracle_sanity_check": {
+    "BMI": 0.1742,
+    "Age": 0.1289,
+    "BMI_plus_Age_share_pct": 30.3,
+    "reproduces_fig12_0174_0129": true
+  },
+  "config": {
+    "seed": 42,
+    "n_estimators": 200,
+    "class_weight": "balanced",
+    "source": "Diabetes.csv 80/20 stratified split"
+  }
+}

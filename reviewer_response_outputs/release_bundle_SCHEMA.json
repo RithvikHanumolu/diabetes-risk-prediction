@@ -1,0 +1,12 @@
+{
+  "note": "Release bundle. RAW FREE TEXT (q1-q5) WITHHELD due to re-identification risk in health narratives.",
+  "columns": {
+    "participant_id": "random UUID (only identifier)",
+    "true_label": "0/1 diabetes",
+    "Tier1 (10)": "BRFSS-encoded structured intake",
+    "gt_*": "ground-truth Tier-2 self-report",
+    "llama3_*": "Llama3-8B extracted Tier-2",
+    "gpt4o_*": "GPT-4o extracted Tier-2"
+  },
+  "withheld": "q1-q5 free-text answers (available on request under controlled terms after re-id review)"
+}

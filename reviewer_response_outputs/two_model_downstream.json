@@ -1,0 +1,157 @@
+{
+  "parse_rates": {
+    "Llama3": "73/75",
+    "GPT4o": "75/75"
+  },
+  "vector_distance": {
+    "GPT4o": {
+      "llm_to_median": 0.748,
+      "llm_to_gt": 1.155,
+      "gt_to_median": 1.272,
+      "pct_closer_than_median": 69.3
+    },
+    "Llama3_recomputed": {
+      "llm_to_median": 0.825,
+      "llm_to_gt": 1.256,
+      "gt_to_median": 1.272,
+      "pct_closer_than_median": 50.7
+    }
+  },
+  "downstream_auc_ci": {
+    "Baseline": [
+      0.5243,
+      0.2534,
+      0.8705
+    ],
+    "Median-imputed": [
+      0.6957,
+      0.3413,
+      0.958
+    ],
+    "Personalized-Llama3": [
+      0.8014,
+      0.5611,
+      0.9589
+    ],
+    "Personalized-GPT4o": [
+      0.8386,
+      0.6169,
+      0.9769
+    ],
+    "Oracle": [
+      0.7814,
+      0.5895,
+      0.9439
+    ]
+  },
+  "auprc": {
+    "Baseline": 0.2635,
+    "Median-imputed": 0.3262,
+    "Personalized-Llama3": 0.25,
+    "Personalized-GPT4o": 0.3894,
+    "Oracle": 0.1891
+  },
+  "operating_points": {
+    "Baseline": {
+      "thr": 0.8213,
+      "acc": 0.9467,
+      "rec": 0.2,
+      "prec": 1.0,
+      "f1": 0.3333,
+      "tp": 1
+    },
+    "Median-imputed": {
+      "thr": 0.08,
+      "acc": 0.8533,
+      "rec": 0.6,
+      "prec": 0.25,
+      "f1": 0.3529,
+      "tp": 3
+    },
+    "Personalized-Llama3": {
+      "thr": 0.05,
+      "acc": 0.7733,
+      "rec": 0.8,
+      "prec": 0.2,
+      "f1": 0.32,
+      "tp": 4
+    },
+    "Personalized-GPT4o": {
+      "thr": 0.055,
+      "acc": 0.84,
+      "rec": 0.8,
+      "prec": 0.2667,
+      "f1": 0.4,
+      "tp": 4
+    },
+    "Oracle": {
+      "thr": 0.075,
+      "acc": 0.7333,
+      "rec": 0.8,
+      "prec": 0.1739,
+      "f1": 0.2857,
+      "tp": 4
+    }
+  },
+  "permutation_swap": {
+    "GPT4o_vs_baseline": [
+      0.3143,
+      0.1301
+    ],
+    "GPT4o_vs_median": [
+      0.1429,
+      0.0727
+    ],
+    "Llama3_vs_median": [
+      0.1057,
+      0.278
+    ]
+  },
+  "per_positive": [
+    {
+      "participant": "4815c4a3",
+      "BMI": 25.6,
+      "baseline": 0.0,
+      "median": 0.085,
+      "llama3": 0.09,
+      "gpt4o": 0.17,
+      "oracle": 0.09
+    },
+    {
+      "participant": "77793911",
+      "BMI": 22.4,
+      "baseline": 0.0,
+      "median": 0.015,
+      "llama3": 0.05,
+      "gpt4o": 0.055,
+      "oracle": 0.075
+    },
+    {
+      "participant": "49439a20",
+      "BMI": 10.0,
+      "baseline": 0.145,
+      "median": 0.08,
+      "llama3": 0.065,
+      "gpt4o": 0.085,
+      "oracle": 0.18
+    },
+    {
+      "participant": "2b8e8db5",
+      "BMI": 24.0,
+      "baseline": 0.0,
+      "median": 0.0,
+      "llama3": 0.01,
+      "gpt4o": 0.01,
+      "oracle": 0.03
+    },
+    {
+      "participant": "918ee10d",
+      "BMI": 29.5,
+      "baseline": 0.821,
+      "median": 0.335,
+      "llama3": 0.305,
+      "gpt4o": 0.48,
+      "oracle": 0.2
+    }
+  ]
+}

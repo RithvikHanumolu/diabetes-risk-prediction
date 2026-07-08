@@ -1,0 +1,50 @@
+{
+  "bmi_loo": {
+    "full": {
+      "Baseline": 0.5243,
+      "Median": 0.6957,
+      "Pers-Llama3": 0.8014,
+      "Pers-GPT4o": 0.8386,
+      "Oracle": 0.7814
+    },
+    "drop_bmi10": {
+      "Baseline": 0.4589,
+      "Median": 0.6518,
+      "Pers-Llama3": 0.7893,
+      "Pers-GPT4o": 0.8268,
+      "Oracle": 0.7429
+    },
+    "dropped_id": [
+      "49439a20-1974-4337-9e98-b82c17dd3b11"
+    ]
+  },
+  "cohort": {
+    "bmi_age_importance_share": 30.3,
+    "pos_vs_neg_bmi": [
+      22.3,
+      23.5,
+      0.873
+    ],
+    "pos_vs_neg_age": [
+      5.6,
+      3.0,
+      0.179
+    ],
+    "cohort_vs_brfss_bmi": [
+      23.4,
+      28.4
+    ],
+    "cohort_vs_brfss_age": [
+      3.2,
+      8.0
+    ],
+    "top_importances": {
+      "BMI": 0.174,
+      "Age": 0.129,
+      "GenHlth": 0.101,
+      "Income": 0.086,
+      "HighBP": 0.073,
+      "PhysHlth": 0.071
+    }
+  }
+}

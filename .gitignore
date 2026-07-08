@@ -1,0 +1,14 @@
+# Trained model binaries — regenerable from the code; each >100 MB (GitHub rejects >100 MB)
+*.pkl
+
+# Local tooling / OS / Python junk
+.claude/
+.DS_Store
+__pycache__/
+*.pyc
+*.pyo
+
+# Never commit secrets (extraction scripts read OPENAI_API_KEY from the environment)
+.env
+.env.*
+*.key

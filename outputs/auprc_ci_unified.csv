@@ -1,0 +1,6 @@
+arm,AUPRC,CI_lo,CI_hi,valid_resamples
+Baseline,0.264,0.027,0.68,1987
+Median-imputed,0.326,0.03,0.738,1987
+Personalized-Llama3,0.25,0.056,0.673,1987
+Personalized-GPT4o,0.389,0.068,0.781,1987
+Oracle,0.189,0.057,0.53,1987

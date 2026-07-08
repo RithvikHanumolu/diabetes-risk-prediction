@@ -1,0 +1,22 @@
+{
+  "obs_delta_pers_vs_median": 0.1057,
+  "null_sd": 0.0831,
+  "p_value_two_tailed": 0.2781,
+  "n_permutations": 10000,
+  "vector_distance_llm_to_gt": 1.256,
+  "vector_distance_llm_to_median": 0.825,
+  "vector_distance_gt_to_median": 1.2723,
+  "tier2_medians": {
+    "HighChol": 0.0,
+    "CholCheck": 1.0,
+    "Stroke": 0.0,
+    "HeartDiseaseorAttack": 0.0,
+    "AnyHealthcare": 1.0,
+    "NoDocbcCost": 0.0,
+    "MentHlth": 0.0,
+    "PhysHlth": 0.0,
+    "DiffWalk": 0.0,
+    "Education": 5.0,
+    "Income": 7.0
+  }
+}

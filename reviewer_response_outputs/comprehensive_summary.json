@@ -1,0 +1,57 @@
+{
+  "TASK_1_arm_comparison": {
+    "status": "UNRESOLVABLE \u2014 group label not in archived data",
+    "files_checked": [
+      "/Users/rithvikhanumolu/Downloads/cleaned_diabetes_survey.csv",
+      "survey_comparison_results.csv",
+      "brier_calibration_results.csv",
+      "vector_distance_results.csv",
+      "tier2_ablation_results.csv",
+      "power_analysis_results.csv"
+    ],
+    "action_required": "Retitle and reframe all 'SHAP-guided' claims; see task4 LaTeX",
+    "arm_recoverable": false
+  },
+  "TASK_2_bmi_anomalies": {
+    "status": "COMPLETE",
+    "n_anomalous_total": 5,
+    "n_anomalous_positive": 1,
+    "full_cohort_pers_auc": 0.8014285714285715,
+    "drop_all_bmi12_pers_auc": 0.7859848484848485,
+    "drop_positive_bmi10_pers_auc": 0.7892857142857144,
+    "finding": "Directional findings preserved; anomalies not materially driving the result"
+  },
+  "TASK_3_extraction_contamination": {
+    "status": "COMPLETE",
+    "n_parse_failures_fully_defaulted": 2,
+    "functional_features": [
+      "CholCheck",
+      "AnyHealthcare"
+    ],
+    "weak_features": [
+      "HighChol",
+      "NoDocbcCost",
+      "Education",
+      "Income"
+    ],
+    "degenerate_features": [
+      "Stroke",
+      "HeartDiseaseorAttack",
+      "MentHlth",
+      "PhysHlth",
+      "DiffWalk"
+    ],
+    "parse_failure_excluded_pers_auc": 0.8014705882352942,
+    "full_cohort_pers_auc": 0.8014285714285715
+  },
+  "TASK_4_text_additions": {
+    "status": "COMPLETE",
+    "file": "reviewer_response_outputs/task4_manuscript_additions.tex",
+    "sections_added": [
+      "AFA related work paragraph",
+      "SHAP-guided reframing",
+      "BMI data quality limitation",
+      "Extraction fidelity breakdown"
+    ]
+  }
+}

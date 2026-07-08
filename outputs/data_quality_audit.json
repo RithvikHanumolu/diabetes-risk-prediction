@@ -1,0 +1,24 @@
+{
+  "n_participants": 75,
+  "n_with_any_out_of_range": 5,
+  "pct_any": 6.7,
+  "BMI_le_12": 5,
+  "BMI_le_12_pct": 6.7,
+  "per_field": {
+    "BMI": {
+      "n_out_of_range": 5,
+      "pct": 6.7,
+      "range": [
+        13,
+        70
+      ],
+      "values": [
+        10.0,
+        10.0,
+        10.0,
+        11.0,
+        12.0
+      ]
+    }
+  }
+}

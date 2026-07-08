@@ -1,0 +1,12 @@
+feature,type,profile_f1,profile_recall,n_pos_gt,llm_gpt4o_f1,llm_llama_f1,delta_gpt4o_minus_profile_f1,profile_r,profile_mae,llm_gpt4o_r,llm_llama_r,delta_gpt4o_minus_profile_r
+HighChol,binary,0.526,0.385,13.0,0.667,0.333,0.141,,,,,
+CholCheck,binary,0.357,0.222,45.0,0.732,0.583,0.375,,,,,
+Stroke,binary,0.0,0.0,2.0,0.0,0.0,0.0,,,,,
+HeartDiseaseorAttack,binary,0.0,0.0,1.0,0.0,0.0,0.0,,,,,
+AnyHealthcare,binary,0.16,0.089,45.0,0.763,0.756,0.603,,,,,
+NoDocbcCost,binary,0.4,1.0,16.0,0.111,0.0,-0.289,,,,,
+DiffWalk,binary,0.182,0.333,3.0,0.5,0.0,0.318,,,,,
+MentHlth,numeric,,,,,,,0.247,5.911,0.28,0.0,0.033
+PhysHlth,numeric,,,,,,,0.441,5.15,0.181,0.0,-0.26
+Education,numeric,,,,,,,-0.013,0.799,0.053,-0.152,0.066
+Income,numeric,,,,,,,0.03,2.73,0.028,0.141,-0.002

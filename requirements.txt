@@ -1,0 +1,10 @@
+scikit-learn==1.7.0
+pandas==2.3.0
+numpy==2.2.6
+scipy==1.15.3
+shap==0.48.0
+openai==1.92.3
+matplotlib==3.10.3
+joblib==1.5.1
+openpyxl==3.1.5
+python_version=Python 3.13.4

@@ -1,0 +1,100 @@
+{
+  "protocol": "Tier1->Tier2 per-feature predictor on BRFSS 80/20 train (seed42), StandardScaler+ [binary:LogisticRegression(class_weight=balanced), hard predict()@0.5; numeric:Ridge]. Scored on 75 survey vs same structured GT. No free text, no SHAP, no baseline-risk input.",
+  "features": {
+    "HighChol": {
+      "type": "binary",
+      "profile_f1": 0.526,
+      "profile_recall": 0.385,
+      "n_pos_gt": 13,
+      "llm_gpt4o_f1": 0.667,
+      "llm_llama_f1": 0.333,
+      "delta_gpt4o_minus_profile_f1": 0.141
+    },
+    "CholCheck": {
+      "type": "binary",
+      "profile_f1": 0.357,
+      "profile_recall": 0.222,
+      "n_pos_gt": 45,
+      "llm_gpt4o_f1": 0.732,
+      "llm_llama_f1": 0.583,
+      "delta_gpt4o_minus_profile_f1": 0.375
+    },
+    "Stroke": {
+      "type": "binary",
+      "profile_f1": 0.0,
+      "profile_recall": 0.0,
+      "n_pos_gt": 2,
+      "llm_gpt4o_f1": 0.0,
+      "llm_llama_f1": 0.0,
+      "delta_gpt4o_minus_profile_f1": 0.0
+    },
+    "HeartDiseaseorAttack": {
+      "type": "binary",
+      "profile_f1": 0.0,
+      "profile_recall": 0.0,
+      "n_pos_gt": 1,
+      "llm_gpt4o_f1": 0.0,
+      "llm_llama_f1": 0.0,
+      "delta_gpt4o_minus_profile_f1": 0.0
+    },
+    "AnyHealthcare": {
+      "type": "binary",
+      "profile_f1": 0.16,
+      "profile_recall": 0.089,
+      "n_pos_gt": 45,
+      "llm_gpt4o_f1": 0.763,
+      "llm_llama_f1": 0.756,
+      "delta_gpt4o_minus_profile_f1": 0.603
+    },
+    "NoDocbcCost": {
+      "type": "binary",
+      "profile_f1": 0.4,
+      "profile_recall": 1.0,
+      "n_pos_gt": 16,
+      "llm_gpt4o_f1": 0.111,
+      "llm_llama_f1": 0.0,
+      "delta_gpt4o_minus_profile_f1": -0.289
+    },
+    "DiffWalk": {
+      "type": "binary",
+      "profile_f1": 0.182,
+      "profile_recall": 0.333,
+      "n_pos_gt": 3,
+      "llm_gpt4o_f1": 0.5,
+      "llm_llama_f1": 0.0,
+      "delta_gpt4o_minus_profile_f1": 0.318
+    },
+    "MentHlth": {
+      "type": "numeric",
+      "profile_r": 0.247,
+      "profile_mae": 5.911,
+      "llm_gpt4o_r": 0.28,
+      "llm_llama_r": 0.0,
+      "delta_gpt4o_minus_profile_r": 0.033
+    },
+    "PhysHlth": {
+      "type": "numeric",
+      "profile_r": 0.441,
+      "profile_mae": 5.15,
+      "llm_gpt4o_r": 0.181,
+      "llm_llama_r": 0.0,
+      "delta_gpt4o_minus_profile_r": -0.26
+    },
+    "Education": {
+      "type": "numeric",
+      "profile_r": -0.013,
+      "profile_mae": 0.799,
+      "llm_gpt4o_r": 0.053,
+      "llm_llama_r": -0.152,
+      "delta_gpt4o_minus_profile_r": 0.066
+    },
+    "Income": {
+      "type": "numeric",
+      "profile_r": 0.03,
+      "profile_mae": 2.73,
+      "llm_gpt4o_r": 0.028,
+      "llm_llama_r": 0.141,
+      "delta_gpt4o_minus_profile_r": -0.002
+    }
+  }
+}
