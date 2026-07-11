@@ -1,6 +1,12 @@
 # Trained model binaries — regenerable from the code; each >100 MB (GitHub rejects >100 MB)
 *.pkl
 
+# Large data — the raw public BRFSS file and the large BRFSS-derived augmented set.
+# Download BRFSS yourself (see README) and regenerate the augmented set from the code.
+# Small derived outputs (survey CSVs, outputs/, *_cleaned.csv) ARE committed.
+Diabetes.csv
+augmented_diabetes_data.csv
+
 # Local tooling / OS / Python junk
 .claude/
 .DS_Store
